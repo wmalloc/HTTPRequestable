@@ -7,7 +7,11 @@
 import Foundation
 @testable import HTTPRequestable
 import HTTPTypes
+import HTTPTypesFoundation
 import Testing
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 struct RedactionTests {
   @Test("Credential fields are redacted, others are kept, in order")
