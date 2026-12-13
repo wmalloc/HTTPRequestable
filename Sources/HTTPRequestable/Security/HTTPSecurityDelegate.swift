@@ -37,12 +37,16 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   /// redirects as `URLSession` proposes them.
   public let redirectPolicy: HTTPRedirectPolicy?
 
-  /// The pins this delegate was created with by ``init(redirectPolicy:pinning:maxResponseSize:delegate:)``,
-  /// or `nil`. Challenges are checked against ``pinningPolicy``, which holds the same pins.
-  public let pinning: HTTPPublicKeyPinning?
+  /// The `HTTPPublicKeyPinning` passed to the deprecated `init(redirectPolicy:pinning:maxResponseSize:delegate:)`,
+  /// held without naming its deprecated type so the rest of the library builds without warnings.
+  let pinningStorage: (any Hashable & Sendable)?
 
   /// The pins checked for server trust challenges, by host, or `nil` to use system validation only.
   public let pinningPolicy: HTTPPinningPolicy?
+
+  /// Receives the result of every server trust check ``pinningPolicy`` decides, accepted or not, or `nil`.
+  /// See ``HTTPTrustReporter``.
+  public let reporter: (any HTTPTrustReporter)?
 
   /// The largest response body, in bytes, accepted by `performRequest`, or `nil` for no limit. A larger
   /// response fails with `URLError(.dataLengthExceedsMaximum)` and is not read further.
@@ -54,35 +58,73 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   /// The delegate that receives every callback this one does not consume.
   public let delegate: (any URLSessionTaskDelegate)?
 
+  /// Creates a delegate without pinning.
+  ///
   /// - Parameters:
   ///   - redirectPolicy: Applied to redirects. Defaults to ``HTTPRedirectPolicy/default``.
-  ///   - pinning: Pins for server trust challenges. Defaults to `nil`.
   ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
   ///   - delegate: Receives all other callbacks. Defaults to `nil`.
-  public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, pinning: HTTPPublicKeyPinning? = nil,
-                          maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
-    self.init(redirectPolicy: redirectPolicy, pinning: pinning, pinningPolicy: pinning.map(HTTPPinningPolicy.init),
+  public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, maxResponseSize: Int? = nil,
+                          delegate: (any URLSessionTaskDelegate)? = nil) {
+    self.init(redirectPolicy: redirectPolicy, pinningStorage: nil, pinningPolicy: nil,
               maxResponseSize: maxResponseSize, delegate: delegate)
   }
 
+  /// Creates a delegate that pins public keys by host.
+  ///
+  /// ```swift
+  /// let delegate = HTTPSecurityDelegate(pinningPolicy: policy, reporter: .handler { result in
+  ///   if !result.isAccepted {
+  ///     logger.error("Pinning failed: \(result, privacy: .public)")
+  ///   }
+  /// })
+  /// ```
+  ///
   /// - Parameters:
   ///   - redirectPolicy: Applied to redirects. Defaults to ``HTTPRedirectPolicy/default``.
   ///   - pinningPolicy: Pins by host for server trust challenges.
   ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
   ///   - delegate: Receives all other callbacks. Defaults to `nil`.
+  ///   - reporter: Receives the result of every check `pinningPolicy` decides. Defaults to `nil`.
   public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, pinningPolicy: HTTPPinningPolicy,
-                          maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
-    self.init(redirectPolicy: redirectPolicy, pinning: nil, pinningPolicy: pinningPolicy,
-              maxResponseSize: maxResponseSize, delegate: delegate)
+                          maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil,
+                          reporter: (any HTTPTrustReporter)? = nil) {
+    self.init(redirectPolicy: redirectPolicy, pinningStorage: nil, pinningPolicy: pinningPolicy,
+              maxResponseSize: maxResponseSize, delegate: delegate, reporter: reporter)
   }
 
-  init(redirectPolicy: HTTPRedirectPolicy?, pinning: HTTPPublicKeyPinning?, pinningPolicy: HTTPPinningPolicy?,
-       maxResponseSize: Int?, delegate: (any URLSessionTaskDelegate)?) {
+  init(redirectPolicy: HTTPRedirectPolicy?, pinningStorage: (any Hashable & Sendable)?, pinningPolicy: HTTPPinningPolicy?,
+       maxResponseSize: Int?, delegate: (any URLSessionTaskDelegate)?,
+       reporter: (any HTTPTrustReporter)? = nil) {
     self.redirectPolicy = redirectPolicy
-    self.pinning = pinning
+    self.pinningStorage = pinningStorage
     self.pinningPolicy = pinningPolicy
     self.maxResponseSize = maxResponseSize.map { Swift.max($0, 0) }
     self.delegate = delegate
+    self.reporter = reporter
+  }
+
+  // MARK: Deprecated pinning
+
+  /// Pins for server trust challenges, as one ``HTTPPinningPolicy`` entry.
+  ///
+  /// - Parameters:
+  ///   - redirectPolicy: Applied to redirects. Defaults to ``HTTPRedirectPolicy/default``.
+  ///   - pinning: Pins for server trust challenges.
+  ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
+  ///   - delegate: Receives all other callbacks. Defaults to `nil`.
+  @available(*, deprecated, message: "Use init(pinningPolicy:) with an HTTPPinningPolicy of HTTPPublicKeyPin values")
+  public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, pinning: HTTPPublicKeyPinning?,
+                          maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
+    self.init(redirectPolicy: redirectPolicy, pinningStorage: pinning, pinningPolicy: pinning.map(HTTPPinningPolicy.init),
+              maxResponseSize: maxResponseSize, delegate: delegate)
+  }
+
+  /// The pins passed to the deprecated `init(redirectPolicy:pinning:maxResponseSize:delegate:)`, or `nil`.
+  /// Challenges are checked against ``pinningPolicy``, which holds the same pins.
+  @available(*, deprecated, message: "Use pinningPolicy")
+  public var pinning: HTTPPublicKeyPinning? {
+    pinningStorage as? HTTPPublicKeyPinning
   }
 
   // MARK: Redirects
@@ -118,11 +160,11 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
     let protectionSpace = challenge.protectionSpace
     if protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let pinningPolicy,
        pinningPolicy.rule(forHost: protectionSpace.host) != .systemValidation {
-      guard let trust = protectionSpace.serverTrust else {
-        completionHandler(.cancelAuthenticationChallenge, nil)
-        return
-      }
-      if pinningPolicy.evaluate(trust, forHost: protectionSpace.host).isAccepted {
+      let trust = protectionSpace.serverTrust
+      let result = trust.map { pinningPolicy.evaluate($0, forHost: protectionSpace.host) }
+        ?? pinningPolicy.evaluateMissingTrust(forHost: protectionSpace.host)
+      reporter?.report(result)
+      if result.isAccepted, let trust {
         completionHandler(.useCredential, URLCredential(trust: trust))
       } else {
         completionHandler(.cancelAuthenticationChallenge, nil)
@@ -197,21 +239,22 @@ extension URLSession {
       return secured
     }
     let redirectPolicy: HTTPRedirectPolicy?
-    let pinning: HTTPPublicKeyPinning?
+    let pinning: (any Hashable & Sendable)?
     let pinningPolicy: HTTPPinningPolicy?
     let callerLimit: Int?
+    let reporter: (any HTTPTrustReporter)?
     switch secured {
     case let security as HTTPSecurityDelegate:
-      (redirectPolicy, pinning, pinningPolicy, callerLimit) = (security.redirectPolicy, security.pinning,
-                                                               security.pinningPolicy, security.maxResponseSize)
+      (redirectPolicy, pinning, pinningPolicy) = (security.redirectPolicy, security.pinningStorage, security.pinningPolicy)
+      (callerLimit, reporter) = (security.maxResponseSize, security.reporter)
     case let policy as HTTPRedirectPolicy:
-      (redirectPolicy, pinning, pinningPolicy, callerLimit) = (policy, nil, nil, nil)
+      (redirectPolicy, pinning, pinningPolicy, callerLimit, reporter) = (policy, nil, nil, nil, nil)
     default:
-      (redirectPolicy, pinning, pinningPolicy, callerLimit) = (.default, nil, nil, nil)
+      (redirectPolicy, pinning, pinningPolicy, callerLimit, reporter) = (.default, nil, nil, nil, nil)
     }
     let limits = [callerLimit, maxResponseSize(of: forwarded)].compactMap(\.self)
-    return HTTPSecurityDelegate(redirectPolicy: redirectPolicy, pinning: pinning, pinningPolicy: pinningPolicy,
-                                maxResponseSize: limits.min(), delegate: forwarded)
+    return HTTPSecurityDelegate(redirectPolicy: redirectPolicy, pinningStorage: pinning, pinningPolicy: pinningPolicy,
+                                maxResponseSize: limits.min(), delegate: forwarded, reporter: reporter)
   }
 
   /// The redirect policy configured on `delegate`, or ``HTTPRedirectPolicy/default`` when it has none.

@@ -10,8 +10,41 @@ import Foundation
 import FoundationNetworking
 #endif
 @testable import HTTPRequestable
+import OSLog
 import Security
+import Synchronization
 import Testing
+
+/// A server trust protection space that carries a real `SecTrust`, which a synthetic challenge can't.
+private final class TrustedProtectionSpace: URLProtectionSpace, @unchecked Sendable {
+  private let trust: SecTrust?
+
+  init(host: String, trust: SecTrust?) {
+    self.trust = trust
+    super.init(host: host, port: 443, protocol: "https", realm: nil, authenticationMethod: NSURLAuthenticationMethodServerTrust)
+  }
+
+  required init?(coder: NSCoder) {
+    nil
+  }
+
+  override var serverTrust: SecTrust? {
+    trust
+  }
+}
+
+/// Collects the results a delegate reports.
+private final class TrustResultRecorder: HTTPTrustReporter {
+  private let storage = Mutex<[HTTPTrustResult]>([])
+
+  var results: [HTTPTrustResult] {
+    storage.withLock { $0 }
+  }
+
+  func report(_ result: HTTPTrustResult) {
+    storage.withLock { $0.append(result) }
+  }
+}
 
 struct HTTPPublicKeyPinTests {
   @Test("A pin is parsed from a base64 SHA-256 hash, with or without a sha256/ prefix", arguments: [
@@ -113,6 +146,7 @@ struct HTTPPinningPolicyTests {
   // MARK: From HTTPPublicKeyPinning
 
   @Test("HTTPPublicKeyPinning becomes the equivalent policy")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func fromPublicKeyPinning() {
     let everyHost = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin]))
     #expect(everyHost.rule(forHost: "anything.example") == .pinned([ec]))
@@ -127,6 +161,7 @@ struct HTTPPinningPolicyTests {
   }
 
   @Test("Invalid hashes are left out, so a host with none refuses every connection")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func invalidHashes() {
     let mixed = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin, "backup"], hosts: ["a.example"]))
     #expect(mixed.rule(forHost: "a.example") == .pinned([ec]))
@@ -135,6 +170,7 @@ struct HTTPPinningPolicyTests {
   }
 
   @Test("HTTPPublicKeyPinning ignores a trailing dot too")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func legacyTrailingDot() {
     let pins = HTTPPublicKeyPinning(publicKeyHashes: [], hosts: ["api.example.com."])
     #expect(pins.applies(toHost: "api.example.com."))
@@ -236,7 +272,7 @@ struct HTTPPinningPolicyTests {
     let policy = HTTPPinningPolicy(["api.example.com": [ec]], includingSubdomainsOf: ["blocked.example": []])
     let delegate = HTTPSecurityDelegate(pinningPolicy: policy, delegate: custom)
     #expect(delegate.pinningPolicy == policy)
-    #expect(delegate.pinning == nil)
+    #expect(delegate.pinningStorage == nil)
 
     // A synthetic challenge carries no serverTrust, so a pinned host is cancelled.
     #expect(try disposition(of: delegate, host: "api.example.com.") == .cancelAuthenticationChallenge)
@@ -257,6 +293,7 @@ struct HTTPPinningPolicyTests {
   }
 
   @Test("pinning: still works, as the equivalent policy, including a trailing-dot host")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func delegateLegacyPinning() throws {
     let pins = HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["api.example.com"])
     let custom = RecordingDelegate()
@@ -274,6 +311,132 @@ struct HTTPPinningPolicyTests {
     let chained = URLSession.chainedTaskDelegate(RecordingDelegate(), caller: caller) as? HTTPSecurityDelegate
     #expect(chained?.pinningPolicy == policy)
     #expect(chained?.maxResponseSize == 100)
+  }
+
+  // MARK: Reporting
+
+  private func answer(_ delegate: HTTPSecurityDelegate, host: String,
+                      trust: SecTrust?) throws -> URLSession.AuthChallengeDisposition? {
+    let challenge = URLAuthenticationChallenge(protectionSpace: TrustedProtectionSpace(host: host, trust: trust),
+                                               proposedCredential: nil, previousFailureCount: 0, failureResponse: nil,
+                                               error: nil, sender: ChallengeSender())
+    let task = try URLSession.shared.dataTask(with: #require(URL(string: "https://\(host)")))
+    defer { task.cancel() }
+    let result = Box<URLSession.AuthChallengeDisposition?>(nil)
+    delegate.urlSession(URLSession.shared, task: task, didReceive: challenge) { disposition, _ in result.value = disposition }
+    return result.value
+  }
+
+  @Test("The reporter hears about accepted and refused connections, and they are enforced")
+  func reportsResults() throws {
+    let recorder = TrustResultRecorder()
+    let policy = HTTPPinningPolicy(["ec.example": [ec], "rsa.example": [rsa]])
+    let delegate = HTTPSecurityDelegate(pinningPolicy: policy, reporter: recorder)
+
+    #expect(try answer(delegate, host: "ec.example", trust: anchoredTrust(TestCertificates.ecDER)) == .useCredential)
+    #expect(try answer(delegate, host: "rsa.example", trust: anchoredTrust(TestCertificates.ecDER)) == .cancelAuthenticationChallenge)
+
+    #expect(recorder.results.map(\.outcome) == [.accepted(matchedPin: ec), .noMatchingPin])
+    #expect(recorder.results.map(\.host) == ["ec.example", "rsa.example"])
+    #expect(recorder.results.last?.presentedPins == [ec])
+  }
+
+  @Test("A challenge without a server trust is reported as an empty chain, or a refused host")
+  func reportsMissingTrust() throws {
+    let recorder = TrustResultRecorder()
+    let policy = HTTPPinningPolicy(["ec.example": [ec]], otherHosts: .reject)
+    let delegate = HTTPSecurityDelegate(pinningPolicy: policy, reporter: recorder)
+
+    #expect(try answer(delegate, host: "ec.example", trust: nil) == .cancelAuthenticationChallenge)
+    #expect(try answer(delegate, host: "other.example", trust: nil) == .cancelAuthenticationChallenge)
+    #expect(recorder.results.map(\.outcome) == [.emptyChain, .hostRejected])
+    #expect(recorder.results.first?.description == "ec.example: no certificates presented")
+  }
+
+  @Test("Hosts left to the system are not reported")
+  func systemValidationNotReported() throws {
+    let recorder = TrustResultRecorder()
+    let delegate = HTTPSecurityDelegate(pinningPolicy: HTTPPinningPolicy(["ec.example": [ec]]), reporter: recorder)
+    #expect(try answer(delegate, host: "other.example", trust: anchoredTrust(TestCertificates.rsaDER)) == .performDefaultHandling)
+    #expect(recorder.results.isEmpty)
+  }
+
+  @Test("An interceptor's delegate keeps the caller's reporter")
+  func chainedDelegateKeepsHandler() throws {
+    let recorder = TrustResultRecorder()
+    let caller = HTTPSecurityDelegate(pinningPolicy: HTTPPinningPolicy(["ec.example": [ec]]), reporter: recorder)
+    let chained = try #require(URLSession.chainedTaskDelegate(RecordingDelegate(), caller: caller) as? HTTPSecurityDelegate)
+    #expect(try answer(chained, host: "ec.example", trust: anchoredTrust(TestCertificates.ecDER)) == .useCredential)
+    #expect(recorder.results.map(\.outcome) == [.accepted(matchedPin: ec)])
+  }
+
+  @Test("A closure can report through .handler")
+  func handlerReporter() throws {
+    let outcomes = Mutex<[HTTPTrustResult.Outcome]>([])
+    let delegate = HTTPSecurityDelegate(pinningPolicy: HTTPPinningPolicy(["ec.example": [ec]]),
+                                        reporter: .handler { result in outcomes.withLock { $0.append(result.outcome) } })
+    #expect(try answer(delegate, host: "ec.example", trust: anchoredTrust(TestCertificates.ecDER)) == .useCredential)
+    #expect(outcomes.withLock { $0 } == [.accepted(matchedPin: ec)])
+  }
+
+  // MARK: Ready-made reporters
+
+  private func trustResult(_ outcome: HTTPTrustResult.Outcome, host: String = "api.example.com") -> HTTPTrustResult {
+    HTTPTrustResult(host: host, rule: .pinned([ec]), outcome: outcome, presentedPins: [ec])
+  }
+
+  @Test("failuresOnly passes on only refused connections")
+  func failuresOnlyReporter() {
+    let recorder = TrustResultRecorder()
+    let reporter: any HTTPTrustReporter = .failuresOnly(recorder)
+    for outcome in [HTTPTrustResult.Outcome.accepted(matchedPin: ec), .noMatchingPin, .accepted(matchedPin: nil),
+                    .hostRejected, .systemValidationFailed(code: -67_808), .emptyChain] {
+      reporter.report(trustResult(outcome))
+    }
+    #expect(recorder.results.map(\.outcome) == [.noMatchingPin, .hostRejected, .systemValidationFailed(code: -67_808), .emptyChain])
+  }
+
+  @Test("combined passes each result to every reporter, in order")
+  func combinedReporter() {
+    let order = Mutex<[String]>([])
+    let first = TrustResultRecorder()
+    let reporter: any HTTPTrustReporter = .combined([
+      .handler { _ in order.withLock { $0.append("first") } },
+      first,
+      .failuresOnly(.handler { _ in order.withLock { $0.append("failure") } }),
+      .handler { _ in order.withLock { $0.append("last") } }
+    ])
+    reporter.report(trustResult(.accepted(matchedPin: ec)))
+    reporter.report(trustResult(.noMatchingPin))
+    #expect(order.withLock { $0 } == ["first", "last", "first", "failure", "last"])
+    #expect(first.results.count == 2)
+    #expect(HTTPTrustReporterGroup([]).reporters.isEmpty)
+  }
+
+  @Test("logger writes accepted connections at debug and refused ones at error, unless told otherwise")
+  func loggerReporter() {
+    let logger = Logger(subsystem: "HTTPRequestableTests", category: "Pinning")
+    let defaults = HTTPTrustLogReporter(logger)
+    #expect(defaults.acceptedLevel == .debug)
+    #expect(defaults.refusedLevel == .error)
+    let custom: HTTPTrustLogReporter = .logger(logger, acceptedLevel: .info, refusedLevel: .fault)
+    #expect(custom.acceptedLevel == .info)
+    #expect(custom.refusedLevel == .fault)
+
+    // The log can't be read back here; check that reporting through it works for both kinds of result.
+    defaults.report(trustResult(.accepted(matchedPin: ec)))
+    defaults.report(trustResult(.noMatchingPin))
+  }
+
+  @Test("Ready-made reporters can be given to the delegate directly")
+  func delegateWithReadyMadeReporters() throws {
+    let recorder = TrustResultRecorder()
+    let delegate = HTTPSecurityDelegate(
+      pinningPolicy: HTTPPinningPolicy(["ec.example": [ec], "rsa.example": [rsa]]),
+      reporter: .combined([.logger(Logger(subsystem: "HTTPRequestableTests", category: "Pinning")), .failuresOnly(recorder)]))
+    #expect(try answer(delegate, host: "ec.example", trust: anchoredTrust(TestCertificates.ecDER)) == .useCredential)
+    #expect(try answer(delegate, host: "rsa.example", trust: anchoredTrust(TestCertificates.ecDER)) == .cancelAuthenticationChallenge)
+    #expect(recorder.results.map(\.outcome) == [.noMatchingPin])
   }
 }
 #endif

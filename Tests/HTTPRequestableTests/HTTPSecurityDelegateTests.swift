@@ -157,6 +157,7 @@ struct HTTPSecurityDelegateTests {
   }
 
   @Test("A pinned host's server trust challenge is decided by the pins, not the wrapped delegate")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func pinnedChallengeNotForwarded() throws {
     let custom = RecordingDelegate()
     let pins = HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["api.example.com"])
@@ -173,6 +174,7 @@ struct HTTPSecurityDelegateTests {
   // MARK: Pinning
 
   @Test("Pins match openssl's SubjectPublicKeyInfo hashes")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func publicKeyHashes() throws {
     #expect(try HTTPPublicKeyPinning.publicKeyHash(for: TestCertificates.certificate(TestCertificates.ecDER)) == TestCertificates.ecPin)
     #expect(try HTTPPublicKeyPinning.publicKeyHash(for: TestCertificates.certificate(TestCertificates.rsaDER)) == TestCertificates.rsaPin)
@@ -182,6 +184,7 @@ struct HTTPSecurityDelegateTests {
   }
 
   @Test("Pins apply to their hosts, and to subdomains only when asked")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func pinnedHosts() {
     #expect(HTTPPublicKeyPinning(publicKeyHashes: []).applies(toHost: "anything.example"))
 

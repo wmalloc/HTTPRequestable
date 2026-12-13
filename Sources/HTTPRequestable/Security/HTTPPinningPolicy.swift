@@ -65,11 +65,13 @@ public struct HTTPPinningPolicy: Sendable, Hashable {
     self.otherHosts = otherHosts
   }
 
-  /// Creates the policy that applies `pinning`'s pins to its hosts, or to every host when it names none.
+  /// The policy that applies `pinning`'s pins to its hosts, or to every host when it names none, for
+  /// the deprecated `HTTPSecurityDelegate(pinning:)`.
   ///
   /// Pins that are not valid base64 SHA-256 hashes are left out. They could never match, so a host
   /// left with no valid pins refuses every connection, as before.
-  public init(_ pinning: HTTPPublicKeyPinning) {
+  @available(*, deprecated, message: "Write pins as HTTPPublicKeyPin values")
+  init(_ pinning: HTTPPublicKeyPinning) {
     let pins = Set(pinning.publicKeyHashes.compactMap(HTTPPublicKeyPin.init))
     guard let hosts = pinning.hosts else {
       self.init([:], otherHosts: .pinned(pins))
@@ -138,6 +140,14 @@ public struct HTTPPinningPolicy: Sendable, Hashable {
       return result(.noMatchingPin, chain)
     }
     return result(.accepted(matchedPin: match), chain)
+  }
+
+  /// The result for a challenge to `host` that carries no server trust: refused, as ``HTTPTrustResult/Outcome/hostRejected``
+  /// when the host's rule is ``Rule/reject`` and ``HTTPTrustResult/Outcome/emptyChain`` otherwise.
+  func evaluateMissingTrust(forHost host: String) -> HTTPTrustResult {
+    let rule = rule(forHost: host)
+    return HTTPTrustResult(host: Self.normalizedHost(host), rule: rule,
+                           outcome: rule == .reject ? .hostRejected : .emptyChain, presentedPins: [])
   }
 
   /// `host` lowercased and without a trailing dot.

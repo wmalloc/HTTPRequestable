@@ -259,6 +259,7 @@ struct InterceptorSecurityTests {
 
   #if canImport(ObjectiveC) && canImport(Security) && canImport(CryptoKit)
   @Test("The caller's settings survive an interceptor substituting the delegate")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func chainedDelegate() {
     let pins = HTTPPublicKeyPinning(publicKeyHashes: ["pin"], hosts: ["origin.test"])
     let caller = HTTPSecurityDelegate(pinning: pins, maxResponseSize: 100)

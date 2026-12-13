@@ -347,10 +347,9 @@ are compared ignoring case and a trailing dot. Hosts not listed get the system's
 
 A pin is an `HTTPPublicKeyPin`: the base64 SHA-256 of a certificate's public key, with or without a
 `sha256/` prefix. A string literal that isn't a valid pin traps, so a typo is caught the first time the
-code runs; use `HTTPPublicKeyPin(_:)`, which returns `nil`, for pins read from configuration, or
-`HTTPPublicKeyPin(certificate:)` for a bundled certificate. `HTTPSecurityDelegate(pinning:)` with an
-`HTTPPublicKeyPinning` still works, as a one-entry policy. Always include a backup pin, such as the key of
-your next certificate, so a certificate change does not lock users out:
+code runs; use `HTTPPublicKeyPin(_:)`, which returns `nil`, for pins read from configuration. Pins are
+always written as hashes, so the app ships no certificates. Always include a backup pin, such as the key
+of your next certificate, so a certificate change does not lock users out:
 
 ```sh
 openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null \
@@ -361,6 +360,20 @@ Pinning applies only when the session's own delegate does not handle server trus
 trust handling, `policy.evaluate(trust, forHost: host)` returns an `HTTPTrustResult`: allow the connection
 only when its `isAccepted` is `true`. Its `outcome` says why a check failed, and its `presentedPins` are the
 keys the server sent, which is what you need when a certificate change breaks pinning.
+
+To log or report pin failures, give the delegate an `HTTPTrustReporter`. It hears about every connection the
+policy decides, but can't change the outcome. Ready-made ones log to a `Logger`, pass on only failures, or
+combine others:
+
+```swift
+let delegate = HTTPSecurityDelegate(pinningPolicy: policy, reporter: .combined([
+  .logger(logger),                                               // failures at .error, the rest at .debug
+  .failuresOnly(.handler { result in analytics.track("pin_failure", result.description) })
+]))
+```
+
+A reporter runs while the connection waits, so hand slow work, such as sending a report, to a task of its
+own.
 
 ## Uploads
 
