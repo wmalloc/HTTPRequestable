@@ -62,7 +62,7 @@ struct HTTPHeadersTests {
       .setMethod(.get)
     // A new request has no headers: Foundation on Apple platforms reports `[:]`, on Linux `nil`.
     #expect(request.allHTTPHeaderFields?.isEmpty ?? true)
-    request = request.setUserAgent(String.url_userAgent)
+    request = request.setUserAgent(UserAgent.value)
     #expect(request.allHTTPHeaderFields?.count == 1)
 
     request = request.setHttpHeaderFields(HTTPFields.defaultHeaders)
@@ -83,7 +83,7 @@ struct HTTPHeadersTests {
   func uRLRequestHeaders() throws {
     let request = try URLRequest(url: #require(URL(string: "https://api.github.com")))
       .setMethod(.get)
-      .setUserAgent(String.url_userAgent)
+      .setUserAgent(UserAgent.value)
       .setHttpHeaderFields(HTTPFields.defaultHeaders)
       .addHeader(HTTPField.accept(.json))
 

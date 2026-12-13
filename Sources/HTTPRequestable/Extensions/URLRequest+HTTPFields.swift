@@ -18,31 +18,6 @@ import FoundationNetworking
 
  */
 
-public extension URLRequest {
-  /// Sets the HTTP header fields of the `URLRequest` with the provided `HTTPFields`.
-  ///
-  /// - Parameter fields: An optional `HTTPFields` instance representing the headers to set. If `nil`, any existing headers are removed.
-  /// - Returns: The modified `URLRequest` instance.
-  @discardableResult
-  func setHttpHeaderFields(_ fields: HTTPFields?) -> Self {
-    var request = self
-    request.headerFields = fields
-    return request
-  }
-
-  /// Adds the HTTP header fields from the provided `HTTPFields` to the `URLRequest`.
-  ///
-  /// - Parameter fields: An instance of `HTTPFields` representing the headers to add.
-  /// - Returns: The modified `URLRequest` instance.
-  @discardableResult
-  func addHeaderFields(_ fields: HTTPFields) -> Self {
-    var request = self
-    for header in fields {
-      request.addValue(header.value, forHTTPField: header.name)
-    }
-    return request
-  }
-}
 
 public extension URLRequest {
   /// The HTTP header fields of the `URLRequest` as an `HTTPFields` instance.
@@ -63,6 +38,81 @@ public extension URLRequest {
       for field in newValue ?? HTTPFields() {
         addValue(field.value, forHTTPHeaderField: field.name.rawName)
       }
+    }
+  }
+}
+
+/*
+ # URLRequest+HTTPField
+
+ This extension adds convenience methods and properties to `URLRequest` for working with HTTP fields.
+ It simplifies the process of accessing, setting, and modifying HTTP headers, including common fields
+ like `Content-Type` and `User-Agent`.
+
+ */
+
+public extension URLRequest {
+  /// Retrieves the value of the specified HTTP field.
+  ///
+  /// - Parameter name: The name of the HTTP field.
+  /// - Returns: The value of the HTTP field, or `nil` if the field is not set.
+  func value(forHTTPField name: HTTPField.Name) -> String? {
+    value(forHTTPHeaderField: name.canonicalName) ?? value(forHTTPHeaderField: name.rawName)
+  }
+
+  /// Sets the value of the specified HTTP field.
+  ///
+  /// - Parameters:
+  ///   - value: The value to set for the HTTP field. Pass `nil` to remove the field.
+  ///   - name: The name of the HTTP field.
+  mutating func setValue(_ value: String?, forHTTPField name: HTTPField.Name) {
+    setValue(value, forHTTPHeaderField: name.rawName)
+  }
+
+  /// Adds a value to the specified HTTP field.
+  ///
+  /// - Parameters:
+  ///   - value: The value to add to the HTTP field.
+  ///   - name: The name of the HTTP field.
+  mutating func addValue(_ value: String, forHTTPField name: HTTPField.Name) {
+    addValue(value, forHTTPHeaderField: name.rawName)
+  }
+
+
+  /// Accesses the value of an HTTP field using an `HTTPField.Name` key.
+  ///
+  /// - Parameter field: The name of the HTTP field.
+  /// - Returns: The value of the HTTP field, or `nil` if the field is not set.
+  subscript(field: HTTPField.Name) -> String? {
+    get {
+      value(forHTTPField: field)
+    }
+    set {
+      setValue(newValue, forHTTPField: field)
+    }
+  }
+
+  /// The value of the `Content-Type` HTTP field.
+  ///
+  /// This property provides a convenient way to access or modify the `Content-Type` header.
+  var contentType: String? {
+    get {
+      self[.contentType]
+    }
+    set {
+      self[.contentType] = newValue
+    }
+  }
+
+  /// The value of the `User-Agent` HTTP field.
+  ///
+  /// This property provides a convenient way to access or modify the `User-Agent` header.
+  var userAgent: String? {
+    get {
+      self[.userAgent]
+    }
+    set {
+      self[.userAgent] = newValue
     }
   }
 }
