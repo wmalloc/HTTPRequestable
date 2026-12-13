@@ -85,13 +85,9 @@ struct HackerNewsTests {
     #expect(!policy.shouldRetry(error: URLError(.timedOut), attempt: policy.maxRetries))
   }
 
-  @Test("Logs every response with headers")
+  @Test("Starts with no interceptors")
   func interceptors() {
-    let api = makeAPI()
-    let interceptors = api.interceptors
-    #expect(interceptors.count == 1)
-    let logging = interceptors.first as? ResponseLoggingInterceptor
-    #expect(logging?.logsHeaderFields == true)
+    #expect(makeAPI().interceptors.isEmpty)
   }
 
   @Test("The shared client is a single instance")
