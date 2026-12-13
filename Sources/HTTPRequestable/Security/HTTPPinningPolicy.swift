@@ -163,11 +163,7 @@ public struct HTTPPinningPolicy: Sendable, Hashable {
 
   /// `host` lowercased and without a trailing dot.
   static func normalizedHost(_ host: String) -> String {
-    var host = host.lowercased()
-    if host.hasSuffix(".") {
-      host.removeLast()
-    }
-    return host
+    TransportSecurity.normalizedHost(host)
   }
 
   private static func normalized(_ pins: [String: Set<HTTPPublicKeyPin>]) -> [String: Set<HTTPPublicKeyPin>] {

@@ -24,6 +24,15 @@ enum TransportSecurity {
     throw URLError(.appTransportSecurityRequiresSecureConnection)
   }
 
+  /// `host` lowercased and without a trailing dot, so `API.example.com.` is `api.example.com`.
+  static func normalizedHost(_ host: String) -> String {
+    var host = host.lowercased()
+    if host.hasSuffix(".") {
+      host.removeLast()
+    }
+    return host
+  }
+
   /// Whether `host` names this machine: `localhost` or a name under `.localhost` (RFC 6761), an address
   /// in `127.0.0.0/8`, or `::1`.
   static func isLoopback(host: String?) -> Bool {

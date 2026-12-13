@@ -32,6 +32,40 @@ struct RequestIDInterceptor: HTTPInterceptor {
   carried, such as `Authorization`, are removed, and moving an `https` request to `http` fails.
 - Interceptors do not run for `bytes(for:)`, which streams the response; request modifiers do.
 
+### Refreshing tokens
+
+``HTTPAuthenticationInterceptor`` adds an access token to requests for your API and refreshes it when the
+server rejects it. Give it an ``HTTPTokenProvider`` that reads the current token and fetches a new one:
+
+```swift
+actor SessionTokens: HTTPTokenProvider {
+  func currentToken() async throws -> String {
+    try keychain.accessToken()                       // throw when signed out
+  }
+
+  func refreshToken() async throws -> String {
+    let tokens = try await authClient.object(for: RefreshRequest(refreshToken: keychain.refreshToken()))
+    try keychain.store(tokens)
+    return tokens.accessToken
+  }
+}
+
+let interceptors: [any HTTPInterceptor] = [
+  HTTPAuthenticationInterceptor(tokenProvider: SessionTokens(), allowedHosts: ["api.example.com"])
+]
+```
+
+- The token is sent as `Authorization: Bearer <token>` only to `allowedHosts`, over `https` or over plain
+  `http` to a loopback address. There is no default for `allowedHosts`, so the token never reaches a host
+  you didn't list. `headerField` and `fieldValue` change how it is sent, for example as a raw `X-API-Key`.
+- On a `401`, the token is refreshed and the request sent once more with the new one. A second `401` is
+  returned as it is, so a rejected token never loops; `refreshStatuses` changes which statuses refresh.
+- Requests rejected at the same time share one refresh, and `refreshToken()` never runs twice at once.
+- When the refresh throws, for example because the user must sign in again, every waiting request fails
+  with that error, and the next request asks for `currentToken()` again.
+
+Put it first in `interceptors`, so a retried request also goes through the interceptors after it.
+
 ### Logging without credentials
 
 No logging interceptor is included. If you write one, log `request.redactedDescription`, the method and

@@ -60,6 +60,8 @@ the request. It can also pin server keys by host and limit response and download
 - ``HTTPRequestModifier``
 - ``HTTPRequestHeadersModifier``
 - ``HTTPInterceptor``
+- ``HTTPAuthenticationInterceptor``
+- ``HTTPTokenProvider``
 - ``RetryPolicy``
 
 ### Security
