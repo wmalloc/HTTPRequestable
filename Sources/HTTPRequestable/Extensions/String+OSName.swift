@@ -10,31 +10,35 @@ import FoundationNetworking
 #endif
 
 extension String {
+  /// The operating system's name for the User-Agent, such as `iOS`, `macOS(Catalyst)` or `Linux`, with
+  /// `(Simulator)` added on any simulator.
   static var url_osName: String {
-    #if targetEnvironment(simulator)
-    "iOS(Simulator)"
-    #elseif os(iOS)
+    let name: String
     #if targetEnvironment(macCatalyst)
-    "macOS(Catalyst)"
-    #else
-    "iOS"
-    #endif
+    name = "macOS(Catalyst)"
+    #elseif os(iOS)
+    name = "iOS"
     #elseif os(watchOS)
-    "watchOS"
+    name = "watchOS"
     #elseif os(tvOS)
-    "tvOS"
-    #elseif os(macOS)
-    "macOS"
+    name = "tvOS"
     #elseif os(visionOS)
-    "visionOS"
+    name = "visionOS"
+    #elseif os(macOS)
+    name = "macOS"
     #elseif os(Android)
-    "Android"
+    name = "Android"
     #elseif os(Linux)
-    "Linux"
+    name = "Linux"
     #elseif os(Windows)
-    "Windows"
+    name = "Windows"
     #else
-    "Unknown"
+    name = "Unknown"
+    #endif
+    #if targetEnvironment(simulator)
+    return name + "(Simulator)"
+    #else
+    return name
     #endif
   }
 }

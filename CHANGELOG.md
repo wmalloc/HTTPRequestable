@@ -25,6 +25,11 @@ All notable changes to this project will be documented in this file.
 - **HTTPSecurityDelegate** has one initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`, with every parameter optional, replacing the separate initializers with and without `pinningPolicy`. Existing calls keep compiling.
 - **Documentation**: The guides moved from the README into a DocC catalog, `Sources/HTTPRequestable/HTTPRequestable.docc`, with a landing page grouping every public type. They are readable on GitHub and build into browsable documentation in Xcode; a `.spi.yml` lets the Swift Package Index host it. The README keeps the introduction, installation and quick start, and links to each guide.
 
+### Fixed
+- **User-Agent on simulators**: watchOS, tvOS and visionOS simulators were reported as `iOS(Simulator)`; each simulator now reports its own platform, as in `watchOS(Simulator)`.
+- **User-Agent OS version**: The OS is now given as `macOS 15.2.0` rather than `macOS Version 15.2 (Build 24C101)`, and as the version number rather than kernel text on Linux.
+- **URLSessionConfiguration.httpFields**: Reading it returned `nil` when any value in `httpAdditionalHeaders` was not a string, losing every header; such values are now written as text, and fields are sorted by name.
+
 ## [1.1.0]
 
 ### Added

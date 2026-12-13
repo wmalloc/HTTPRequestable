@@ -33,6 +33,16 @@ struct URLSessionConfigurationTests {
     #expect(defaultUserAgent != nil)
   }
 
+  @Test("httpFields keeps headers whose values are not strings, sorted by name")
+  func nonStringHeaderValues() throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.httpAdditionalHeaders = ["X-Retry-Limit": 3, "Accept": "application/json", "X-Debug": true]
+    let fields = try #require(configuration.httpFields)
+    #expect(fields.map(\.name.rawName) == ["Accept", "X-Debug", "X-Retry-Limit"])
+    #expect(fields[try #require(HTTPField.Name("X-Retry-Limit"))] == "3")
+    #expect(fields[.accept] == "application/json")
+  }
+
   @Test("Accept-Language lists up to six preferred languages, or * when there are none", arguments: [
     ([String](), "*"),
     (["bad value"], "*"),
