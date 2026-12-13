@@ -12,7 +12,9 @@ import FoundationNetworking
 #endif
 
 /// An enumeration representing different HTTP-related errors that may occur.
-public enum HTTPError: LocalizedError, Sendable {
+///
+/// It is `Hashable`, so tests can expect a specific error, as in `#expect(throws: HTTPError.invalidURL)`.
+public enum HTTPError: LocalizedError, Hashable, Sendable {
   /// Thrown when an invalid URL is provided.
   case invalidURL
 

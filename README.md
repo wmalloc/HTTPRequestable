@@ -451,7 +451,8 @@ field name, such as a space, a colon or a line break.
 ## Testing with MockURLProtocol
 
 `MockURLProtocol` answers requests from handlers you register, so tests never reach the network. Give
-the client a session that uses it, and register a handler for each request:
+the client a session that uses it, and register a handler for each request. Link the `MockURLProtocol`
+product to test targets only, never to an app:
 
 ```swift
 import HTTPRequestable

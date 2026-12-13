@@ -23,6 +23,18 @@ struct ErrorMessageTests {
     #expect(error.errorDescription == description)
   }
 
+  @Test("HTTPError compares and hashes by case and value")
+  func httpErrorEquality() {
+    #expect(HTTPError.invalidURL == .invalidURL)
+    #expect(HTTPError.invalidURL != .cannotCreateURLRequest)
+    #expect(HTTPError.headerValueMissing("Accept") == .headerValueMissing("Accept"))
+    #expect(HTTPError.headerValueMissing("Accept") != .headerValueMissing("Range"))
+    #expect(Set<HTTPError>([.invalidURL, .invalidURL, .invalidContentType]).count == 2)
+    #expect(throws: HTTPError.invalidURL) {
+      throw HTTPError.invalidURL
+    }
+  }
+
   @Test("MultipartFormError descriptions start with their message")
   func multipartErrors() {
     let url = URL(fileURLWithPath: "/tmp/missing.txt")
