@@ -44,8 +44,18 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   /// response fails with `URLError(.dataLengthExceedsMaximum)` and is not read further.
   ///
   /// The limit applies to in-memory responses from `performRequest` and `object(for:)`. It does not
-  /// apply to `download(for:)`, which writes to disk, or to `bytes(for:)`, which you read yourself.
+  /// apply to `download(for:)`, which writes to disk (see ``maxDownloadSize``), or to `bytes(for:)`,
+  /// which you read yourself.
   public let maxResponseSize: Int?
+
+  /// The largest file, in bytes, `download(for:)` writes, or `nil` for no limit. A larger download fails
+  /// with `URLError(.dataLengthExceedsMaximum)` as soon as its declared length or the bytes written pass
+  /// the limit; the transfer is cancelled and the partial file deleted, so a server cannot fill the disk.
+  ///
+  /// With a limit, the library writes the download itself to an owner-only file in the temporary
+  /// directory, instead of using a `URLSession` download task, because a download task does not report
+  /// its progress to a task delegate. Like any downloaded file, move or delete it when you are done.
+  public let maxDownloadSize: Int?
 
   /// The delegate that receives every callback this one does not consume.
   public let delegate: (any URLSessionTaskDelegate)?
@@ -54,12 +64,14 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   ///   - redirectPolicy: Applied to redirects. Defaults to ``HTTPRedirectPolicy/default``.
   ///   - pinning: Pins for server trust challenges. Defaults to `nil`.
   ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
+  ///   - maxDownloadSize: Largest file `download(for:)` writes, in bytes. Defaults to `nil`.
   ///   - delegate: Receives all other callbacks. Defaults to `nil`.
   public init(redirectPolicy: HTTPRedirectPolicy? = .default, pinning: HTTPPublicKeyPinning? = nil,
-              maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
+              maxResponseSize: Int? = nil, maxDownloadSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
     self.redirectPolicy = redirectPolicy
     self.pinning = pinning
     self.maxResponseSize = maxResponseSize.map { Swift.max($0, 0) }
+    self.maxDownloadSize = maxDownloadSize.map { Swift.max($0, 0) }
     self.delegate = delegate
   }
 
@@ -173,6 +185,11 @@ extension URLSession {
     (delegate as? HTTPSecurityDelegate)?.maxResponseSize
   }
 
+  /// The download size limit configured on `delegate`, if any.
+  static func maxDownloadSize(of delegate: any URLSessionTaskDelegate) -> Int? {
+    (delegate as? HTTPSecurityDelegate)?.maxDownloadSize
+  }
+
   /// The delegate to give a task after an interceptor chain forwards `forwarded`, given the `caller`'s
   /// delegate that entered the chain.
   ///
@@ -181,7 +198,8 @@ extension URLSession {
   /// - `nil`, or the caller's own delegate, gives the caller's secured delegate unchanged.
   /// - Any other delegate is wrapped in an `HTTPSecurityDelegate` with the caller's settings. Callbacks
   ///   those settings do not consume reach `forwarded`, so its own redirect policy and pins still run
-  ///   and can only add restrictions. The smaller of the two response size limits applies.
+  ///   and can only add restrictions. The smaller of the two response size limits applies, and of the
+  ///   two download size limits.
   static func chainedTaskDelegate(_ forwarded: (any URLSessionTaskDelegate)?,
                                   caller: (any URLSessionTaskDelegate)?) -> any URLSessionTaskDelegate {
     let secured = secureTaskDelegate(caller)
@@ -191,16 +209,20 @@ extension URLSession {
     let redirectPolicy: HTTPRedirectPolicy?
     let pinning: HTTPPublicKeyPinning?
     let callerLimit: Int?
+    let callerDownloadLimit: Int?
     switch secured {
     case let security as HTTPSecurityDelegate:
       (redirectPolicy, pinning, callerLimit) = (security.redirectPolicy, security.pinning, security.maxResponseSize)
+      callerDownloadLimit = security.maxDownloadSize
     case let policy as HTTPRedirectPolicy:
-      (redirectPolicy, pinning, callerLimit) = (policy, nil, nil)
+      (redirectPolicy, pinning, callerLimit, callerDownloadLimit) = (policy, nil, nil, nil)
     default:
-      (redirectPolicy, pinning, callerLimit) = (.default, nil, nil)
+      (redirectPolicy, pinning, callerLimit, callerDownloadLimit) = (.default, nil, nil, nil)
     }
     let limits = [callerLimit, maxResponseSize(of: forwarded)].compactMap(\.self)
-    return HTTPSecurityDelegate(redirectPolicy: redirectPolicy, pinning: pinning, maxResponseSize: limits.min(), delegate: forwarded)
+    let downloadLimits = [callerDownloadLimit, maxDownloadSize(of: forwarded)].compactMap(\.self)
+    return HTTPSecurityDelegate(redirectPolicy: redirectPolicy, pinning: pinning, maxResponseSize: limits.min(),
+                                maxDownloadSize: downloadLimits.min(), delegate: forwarded)
   }
 
   /// The redirect policy configured on `delegate`, or ``HTTPRedirectPolicy/default`` when it has none.
@@ -229,6 +251,10 @@ extension URLSession {
   }
 
   static func maxResponseSize(of delegate: any URLSessionTaskDelegate) -> Int? {
+    nil
+  }
+
+  static func maxDownloadSize(of delegate: any URLSessionTaskDelegate) -> Int? {
     nil
   }
 

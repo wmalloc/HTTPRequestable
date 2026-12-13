@@ -329,7 +329,7 @@ Every request is protected by default:
 - **Header values**: `KeyedItem`, `Quality` and `HTTPContentType` reject values that would produce invalid
   or injected headers.
 
-On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response sizes:
+On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response and download sizes:
 
 ```swift
 let pins = HTTPPublicKeyPinning(publicKeyHashes: ["<primary pin>", "<backup pin>"], hosts: ["api.example.com"])
@@ -344,6 +344,10 @@ your next certificate, so a certificate change does not lock users out:
 openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null \
   | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64
 ```
+
+`maxResponseSize` limits responses loaded into memory, and `maxDownloadSize` limits files written by
+`download(for:)`: a larger response or download fails with `URLError(.dataLengthExceedsMaximum)` as soon as
+it passes the limit, and a partial download is deleted, so a server cannot exhaust memory or fill the disk.
 
 Pinning applies only when the session's own delegate does not handle server trust challenges.
 
@@ -448,7 +452,7 @@ Everything works on Apple platforms. On Linux and Android the package builds and
 but these need Apple-only Foundation APIs and are not available there:
 
 - `bytes(for:)` (streamed responses)
-- `HTTPSecurityDelegate`, `HTTPPublicKeyPinning` and the response size limit
+- `HTTPSecurityDelegate`, `HTTPPublicKeyPinning` and the response and download size limits
 - The `URLRequest` setters `setAttribution(_:)`, `setAllowsConstrainedNetworkAccess(_:)`,
   `setAllowsExpensiveNetworkAccess(_:)` and `setAssumesHTTP3Capable(_:)`
 
