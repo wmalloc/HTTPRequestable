@@ -51,14 +51,18 @@ struct HardenedConfigurationTests {
     original.timeoutIntervalForResource = 34
     original.httpAdditionalHeaders = ["Accept": "application/json"]
     original.protocolClasses = [MockURLProtocol.self]
-    original.waitsForConnectivity = true
+    #if canImport(Darwin)
+    original.waitsForConnectivity = true  // Apple platforms only
+    #endif
 
     let hardened = original.hardened()
     #expect(hardened.timeoutIntervalForRequest == 12)
     #expect(hardened.timeoutIntervalForResource == 34)
     #expect(hardened.httpAdditionalHeaders?["Accept"] as? String == "application/json")
     #expect(hardened.protocolClasses?.first == MockURLProtocol.self)
+    #if canImport(Darwin)
     #expect(hardened.waitsForConnectivity)
+    #endif
   }
 
   @Test("A hardened session still sends requests")
