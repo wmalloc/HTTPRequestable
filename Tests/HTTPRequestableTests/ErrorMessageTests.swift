@@ -23,12 +23,16 @@ struct ErrorMessageTests {
     #expect(error.errorDescription == description)
   }
 
-  @Test("The deprecated unacceptableStatusCode keeps its description")
-  @available(*, deprecated, message: "Tests a deprecated case")
-  func deprecatedUnacceptableStatusCode() {
-    let error = HTTPError.unacceptableStatusCode(.notFound)
-    #expect(error.description == "Unacceptable HTTP status code: 404")
-    #expect(error.errorDescription == "Unacceptable HTTP status code: 404")
+  @Test("HTTPError compares and hashes by case and value")
+  func httpErrorEquality() {
+    #expect(HTTPError.invalidURL == .invalidURL)
+    #expect(HTTPError.invalidURL != .cannotCreateURLRequest)
+    #expect(HTTPError.headerValueMissing("Accept") == .headerValueMissing("Accept"))
+    #expect(HTTPError.headerValueMissing("Accept") != .headerValueMissing("Range"))
+    #expect(Set<HTTPError>([.invalidURL, .invalidURL, .invalidContentType]).count == 2)
+    #expect(throws: HTTPError.invalidURL) {
+      throw HTTPError.invalidURL
+    }
   }
 
   @Test("MultipartFormError descriptions start with their message")

@@ -14,6 +14,10 @@ import FoundationNetworking
 ///
 /// Add it to a session's `URLSessionConfiguration.protocolClasses`, then register a handler for each
 /// request with ``setRequestHandler(_:forRequest:)`` or ``setRequestHandler(_:forIdentifier:)``.
+///
+/// - Important: For tests only. Link the `MockURLProtocol` product to test targets, never to an app or
+///   library target. It only answers requests on sessions whose `protocolClasses` include it, but in
+///   shipping code a registered handler could stand in for a real server.
 public class MockURLProtocol: URLProtocol {
   private static let requestHandlerStorage = RequestHandlerStorage()
 

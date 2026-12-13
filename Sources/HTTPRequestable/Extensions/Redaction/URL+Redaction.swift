@@ -45,7 +45,7 @@ public extension URLRequest {
   /// describes.
   ///
   /// Header fields and the body are left out. Log the fields with
-  /// ``HTTPTypes/HTTPFields/redactedDescription(redacting:)``, for example from `request.httpRequest?.headerFields`.
+  /// `HTTPFields.redactedDescription(redacting:)`, for example from `request.httpRequest?.headerFields`.
   ///
   /// - Parameter includingPath: Whether to include the path. Defaults to `true`.
   /// - Returns: The method, a space, and the redacted URL; `<no URL>` when the request has none.

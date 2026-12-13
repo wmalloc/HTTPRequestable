@@ -12,7 +12,9 @@ import FoundationNetworking
 #endif
 
 /// An enumeration representing different HTTP-related errors that may occur.
-public enum HTTPError: LocalizedError, Sendable {
+///
+/// It is `Hashable`, so tests can expect a specific error, as in `#expect(throws: HTTPError.invalidURL)`.
+public enum HTTPError: LocalizedError, Hashable, Sendable {
   /// Thrown when an invalid URL is provided.
   case invalidURL
 
@@ -33,13 +35,6 @@ public enum HTTPError: LocalizedError, Sendable {
 
   /// Thrown when header value is missing
   case headerValueMissing(String)
-
-  /// The response status is not in the successful range.
-  ///
-  /// No longer thrown: a status outside `2xx` throws ``HTTPStatusError``, which also carries the
-  /// response body. A `catch` clause that matches this case no longer catches anything.
-  @available(*, deprecated, message: "No longer thrown; catch HTTPStatusError and read its status")
-  case unacceptableStatusCode(HTTPResponse.Status)
 
   public var errorDescription: String? {
     description
@@ -69,9 +64,6 @@ extension HTTPError: CustomStringConvertible {
 
     case .headerValueMissing(let header):
       "\(Message.headerValueMissing): \(header)"
-
-    case .unacceptableStatusCode(let status):
-      "\(Message.unacceptableStatusCode) \(status.code)"
     }
   }
 }
@@ -107,8 +99,5 @@ extension HTTPError {
       "Header missing value"
     }
 
-    static var unacceptableStatusCode: String {
-      "Unacceptable HTTP status code:"
-    }
   }
 }

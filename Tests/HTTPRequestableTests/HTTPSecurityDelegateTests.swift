@@ -229,60 +229,6 @@ struct HTTPSecurityDelegateTests {
     #expect(custom.challengeCount == 1)
   }
 
-  @Test("A pinned host's server trust challenge is decided by the pins, not the wrapped delegate")
-  @available(*, deprecated, message: "Tests deprecated pinning API")
-  func pinnedChallengeNotForwarded() throws {
-    let custom = RecordingDelegate()
-    let pins = HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["api.example.com"])
-    let delegate = HTTPSecurityDelegate(pinning: pins, delegate: custom)
-
-    // No serverTrust can be attached to a synthetic challenge, so a pinned host is cancelled.
-    #expect(try disposition(of: delegate, for: challenge(method: NSURLAuthenticationMethodServerTrust)) == .cancelAuthenticationChallenge)
-    #expect(custom.challengeCount == 0)
-
-    // Hosts outside the pins go to the wrapped delegate.
-    #expect(try disposition(of: delegate, for: challenge(method: NSURLAuthenticationMethodServerTrust, host: "other.example.org")) == .rejectProtectionSpace)
-  }
-
-  // MARK: Pinning
-
-  @Test("Pins match openssl's SubjectPublicKeyInfo hashes")
-  @available(*, deprecated, message: "Tests deprecated pinning API")
-  func publicKeyHashes() throws {
-    #expect(try HTTPPublicKeyPinning.publicKeyHash(for: TestCertificates.certificate(TestCertificates.ecDER)) == TestCertificates.ecPin)
-    #expect(try HTTPPublicKeyPinning.publicKeyHash(for: TestCertificates.certificate(TestCertificates.rsaDER)) == TestCertificates.rsaPin)
-
-    let pins = try HTTPPublicKeyPinning(certificates: [TestCertificates.certificate(TestCertificates.rsaDER)], additionalPublicKeyHashes: ["backup"])
-    #expect(pins.publicKeyHashes == [TestCertificates.rsaPin, "backup"])
-  }
-
-  @Test("Pins apply to their hosts, and to subdomains only when asked")
-  @available(*, deprecated, message: "Tests deprecated pinning API")
-  func pinnedHosts() {
-    #expect(HTTPPublicKeyPinning(publicKeyHashes: []).applies(toHost: "anything.example"))
-
-    let exact = HTTPPublicKeyPinning(publicKeyHashes: [], hosts: ["Example.com"])
-    #expect(exact.applies(toHost: "example.COM"))
-    #expect(!exact.applies(toHost: "api.example.com"))
-
-    let subdomains = HTTPPublicKeyPinning(publicKeyHashes: [], hosts: ["example.com"], includesSubdomains: true)
-    #expect(subdomains.applies(toHost: "api.example.com"))
-    #expect(!subdomains.applies(toHost: "badexample.com"))
-  }
-
-  @Test("A pinned key does not rescue a chain the system rejects")
-  @available(*, deprecated, message: "Tests the deprecated HTTPPublicKeyPinning.evaluate(_:)")
-  func systemValidationFirst() throws {
-    let certificate = try TestCertificates.certificate(TestCertificates.ecDER)
-    var trust: SecTrust?
-    #expect(SecTrustCreateWithCertificates(certificate, SecPolicyCreateSSL(true, "pin-test-ec" as CFString), &trust) == errSecSuccess)
-    let serverTrust = try #require(trust)
-    let pins = HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin])
-    #expect(throws: TrustError.evaluationFailed) {
-      try pins.evaluate(serverTrust)
-    }
-  }
-
   // MARK: Response size
 
   private func mockSession() -> URLSession {

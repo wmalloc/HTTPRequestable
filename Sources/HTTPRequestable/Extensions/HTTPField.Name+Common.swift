@@ -33,7 +33,7 @@ public extension HTTPField.Name {
   ///
   /// They are removed when a redirect or an interceptor moves a request to another origin (see
   /// ``HTTPRedirectPolicy/defaultSensitiveHeaders``), and their values are hidden by
-  /// ``HTTPTypes/HTTPFields/redactedDescription(redacting:)``.
+  /// `HTTPFields.redactedDescription(redacting:)`.
   static let credentialNames: Set<HTTPField.Name> = [
     .authorization, .proxyAuthorization, .userAuthorization, .cookie, .setCookie, .xAPIKey, .dpop
   ]

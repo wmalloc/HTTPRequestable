@@ -48,7 +48,7 @@ public extension HTTPField {
   }
 
   /// Convenience method to create an `Authorization` header field with a bearer token.
-  /// - Parameter token: A string representing the bearer token.
+  /// - Parameter bearerToken: A string representing the bearer token.
   /// - Returns: An `HTTPField` instance with name `Authorization` and the value set as `Bearer {token}`.
   static func authorization(bearerToken: String) -> Self {
     authorization("Bearer \(bearerToken)")
@@ -80,5 +80,32 @@ public extension HTTPField {
   /// - Returns: An `HTTPField` instance with name `Content-Disposition` and the provided value.
   static func contentDisposition(_ value: String) -> Self {
     .init(name: .contentDisposition, value: value)
+  }
+}
+
+/// Convenience initializer for creating a header field that represents
+/// an HTTP content‑type.
+///
+/// This extension allows you to construct an `HTTPField` directly from
+/// a `HTTPContentType` value, avoiding the need to access its raw string
+/// representation manually.  It is particularly useful when setting the
+/// `Content-Type` header in a request.
+///
+/// - Parameters:
+///   - name: The header field name, typically `.contentType`
+///     (the `Content‑Type` header).  The type is a strongly typed
+///     `HTTPField.Name` enum to prevent typos.
+///   - contentType: The media type that the request body conforms
+///     to.  The enum’s raw value (e.g., `"application/json"`) is
+///     used as the header field’s value.
+///
+/// Example:
+/// ```swift
+/// let contentTypeField = HTTPField(name: .contentType, contentType: .json)
+/// ```
+/// This creates a header field equivalent to `Content-Type: application/json`.
+public extension HTTPField {
+  init(name: HTTPField.Name, contentType: HTTPContentType) {
+    self.init(name: name, value: contentType.rawValue)
   }
 }

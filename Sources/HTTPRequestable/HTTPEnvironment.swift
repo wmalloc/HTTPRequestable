@@ -128,7 +128,7 @@ public extension HTTPEnvironment {
 
   /// Convenience wrapper that accepts a dictionary of `String:Any` pairs.
   ///
-  /// Values are converted to strings via ``String(describing:)``.
+  /// Values are converted to strings via `String(describing:)`.
   ///
   /// - Parameter queryItems: Dictionary of key‑value pairs.
   /// - Returns: A copy of the current environment with the query items updated.
@@ -154,7 +154,7 @@ public extension HTTPEnvironment {
 
   /// Convenience wrapper that accepts a dictionary of `String:String` pairs.
   ///
-  /// The dictionary is converted to an array of ``URLQueryItem`` and appended.
+  /// The dictionary is converted to an array of `URLQueryItem` and appended.
   ///
   /// - Parameter parameters: Dictionary of key‑value pairs to append.
   /// - Returns: A copy of the current environment with the query items appended.
@@ -166,7 +166,7 @@ public extension HTTPEnvironment {
 
   /// Convenience wrapper that accepts a dictionary of `String:Any` pairs.
   ///
-  /// Values are stringified via ``String(describing:)`` before appending.
+  /// Values are stringified via `String(describing:)` before appending.
   ///
   /// - Parameter parameters: Dictionary of key‑value pairs to append.
   /// - Returns: A copy of the current environment with the query items appended.
@@ -190,40 +190,6 @@ public extension HTTPEnvironment {
   }
 
   // MARK: - User / Password
-
-  /// Sets the user component and returns a new instance.
-  ///
-  /// - Important: Deprecated. Requests never send a user name or password from the URL:
-  ///   `HTTPRequest` keeps only the scheme, host and port, and ``HTTPRequestConfigurable/url`` removes
-  ///   them. Send credentials in an `Authorization` header instead, for example with
-  ///   `HTTPField.authorization(_:)` in `headerFields` or a request modifier.
-  ///
-  /// - Parameter user: The new user string or `nil` to clear it.
-  /// - Returns: A copy of the current environment with the user updated.
-  @available(*, deprecated, message: "Requests never send URL credentials, and HTTPRequestConfigurable.url removes them. Add an Authorization header instead, for example with HTTPField.authorization(_:).")
-  @discardableResult
-  func setUser(_ user: String?) -> Self {
-    var components = self
-    components.user = user
-    return components
-  }
-
-  /// Sets the password component and returns a new instance.
-  ///
-  /// - Important: Deprecated. Requests never send a user name or password from the URL:
-  ///   `HTTPRequest` keeps only the scheme, host and port, and ``HTTPRequestConfigurable/url`` removes
-  ///   them. Send credentials in an `Authorization` header instead, for example with
-  ///   `HTTPField.authorization(_:)` in `headerFields` or a request modifier.
-  ///
-  /// - Parameter password: The new password string or `nil` to clear it.
-  /// - Returns: A copy of the current environment with the password updated.
-  @available(*, deprecated, message: "Requests never send URL credentials, and HTTPRequestConfigurable.url removes them. Add an Authorization header instead, for example with HTTPField.authorization(_:).")
-  @discardableResult
-  func setPassword(_ password: String?) -> Self {
-    var components = self
-    components.password = password
-    return components
-  }
 
   // MARK: - Query / Percent‑Encoded Variants
 
@@ -249,23 +215,6 @@ public extension HTTPEnvironment {
     return components
   }
 
-  /// Sets the percent‑encoded user component.
-  ///
-  /// - Important: Deprecated. Requests never send a user name or password from the URL:
-  ///   `HTTPRequest` keeps only the scheme, host and port, and ``HTTPRequestConfigurable/url`` removes
-  ///   them. Send credentials in an `Authorization` header instead, for example with
-  ///   `HTTPField.authorization(_:)` in `headerFields` or a request modifier.
-  ///
-  /// - Parameter percentEncodedUser: The percent‑encoded username or `nil`.
-  /// - Returns: A copy of the current environment with the user updated.
-  @available(*, deprecated, message: "Requests never send URL credentials, and HTTPRequestConfigurable.url removes them. Add an Authorization header instead, for example with HTTPField.authorization(_:).")
-  @discardableResult
-  func setPercentEncodedUser(_ percentEncodedUser: String?) -> Self {
-    var components = self
-    components.percentEncodedUser = percentEncodedUser
-    return components
-  }
-
   /// Sets the percent‑encoded host component.
   ///
   /// - Parameter percentEncodedHost: The percent‑encoded host string or `nil`.
@@ -274,23 +223,6 @@ public extension HTTPEnvironment {
   func setPercentEncodedHost(_ percentEncodedHost: String?) -> Self {
     var components = self
     components.percentEncodedHost = percentEncodedHost
-    return components
-  }
-
-  /// Sets the percent‑encoded password component.
-  ///
-  /// - Important: Deprecated. Requests never send a user name or password from the URL:
-  ///   `HTTPRequest` keeps only the scheme, host and port, and ``HTTPRequestConfigurable/url`` removes
-  ///   them. Send credentials in an `Authorization` header instead, for example with
-  ///   `HTTPField.authorization(_:)` in `headerFields` or a request modifier.
-  ///
-  /// - Parameter percentEncodedPassword: The percent‑encoded password string or `nil`.
-  /// - Returns: A copy of the current environment with the password updated.
-  @available(*, deprecated, message: "Requests never send URL credentials, and HTTPRequestConfigurable.url removes them. Add an Authorization header instead, for example with HTTPField.authorization(_:).")
-  @discardableResult
-  func setPercentEncodedPassword(_ percentEncodedPassword: String?) -> Self {
-    var components = self
-    components.percentEncodedPassword = percentEncodedPassword
     return components
   }
 
@@ -320,7 +252,7 @@ public extension HTTPEnvironment {
   ///
   /// If *percentEncodedQueryItems* is empty, the property will be set to `nil`.
   ///
-  /// - Parameter percentEncodedQueryItems: Array of ``URLQueryItem``.
+  /// - Parameter percentEncodedQueryItems: Array of `URLQueryItem`.
   /// - Returns: A copy of the current environment with the query items updated.
   @discardableResult
   func setPercentEncodedQueryItems(_ percentEncodedQueryItems: [URLQueryItem]) -> Self {
@@ -333,7 +265,7 @@ public extension HTTPEnvironment {
   ///
   /// Existing items are preserved; if no items exist, the new ones become the sole query.
   ///
-  /// - Parameter percentEncodedQueryItems: Array of ``URLQueryItem`` to append.
+  /// - Parameter percentEncodedQueryItems: Array of `URLQueryItem` to append.
   /// - Returns: A copy of the current environment with the query items appended.
   @discardableResult
   func appendPercentEncodedQueryItems(_ percentEncodedQueryItems: [URLQueryItem]) -> Self {

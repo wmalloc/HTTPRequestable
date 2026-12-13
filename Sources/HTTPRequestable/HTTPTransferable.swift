@@ -109,7 +109,7 @@ public extension HTTPTransferable {
   /// Send the request and get the raw data back
   /// - Parameters:
   ///   - request: The `HTTPRequest` for which to load data.
-  ///   - httpBody: httpbody, defaults to nil
+  ///   - body: The request body, or `nil` for none. Defaults to `nil`.
   ///   - retryPolicy: how to retry, defaults to nil
   ///   - delegate: Task-specific delegate. defaults to nil
   /// - Returns: Data and response.

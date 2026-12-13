@@ -23,7 +23,7 @@ public extension HTTPRequest {
   ///
   /// Query values are removed, and so are the values of path parameters such as `;jsessionid=…`; their
   /// names are kept. Any user name, password and fragment are removed. Header fields and the body are
-  /// left out: log the fields with ``HTTPTypes/HTTPFields/redactedDescription(redacting:)``.
+  /// left out: log the fields with `HTTPFields.redactedDescription(redacting:)`.
   ///
   /// The rest of the path is kept, so a secret in a path segment, such as `/reset/<token>`, would be
   /// logged. For such endpoints pass `includingPath: false`, which gives
@@ -51,8 +51,8 @@ public extension HTTPClientResponse {
   }
 
   /// The status code and the request's method and URL for logs, redacted as
-  /// ``HTTPTypes/HTTPRequest/redactedDescription(includingPath:)`` describes. Header fields and bodies are
-  /// left out: log them with ``HTTPTypes/HTTPFields/redactedDescription(redacting:)``.
+  /// `HTTPRequest.redactedDescription(includingPath:)` describes. Header fields and bodies are
+  /// left out: log them with `HTTPFields.redactedDescription(redacting:)`.
   ///
   /// - Parameter includingPath: Whether to include the request's path. Defaults to `true`.
   /// - Returns: The status code, a space, and the request's redacted description.

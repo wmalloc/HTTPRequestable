@@ -37,10 +37,6 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   /// redirects as `URLSession` proposes them.
   public let redirectPolicy: HTTPRedirectPolicy?
 
-  /// The `HTTPPublicKeyPinning` passed to the deprecated `init(redirectPolicy:pinning:maxResponseSize:delegate:)`,
-  /// held without naming its deprecated type so the rest of the library builds without warnings.
-  let pinningStorage: (any Hashable & Sendable)?
-
   /// The pins checked for server trust challenges, by host, or `nil` to use system validation only.
   public let pinningPolicy: HTTPPinningPolicy?
 
@@ -68,76 +64,30 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   /// The delegate that receives every callback this one does not consume.
   public let delegate: (any URLSessionTaskDelegate)?
 
-  /// Creates a delegate without pinning.
-  ///
-  /// - Parameters:
-  ///   - redirectPolicy: Applied to redirects. Defaults to ``HTTPRedirectPolicy/default``.
-  ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
-  ///   - maxDownloadSize: Largest file `download(for:)` writes, in bytes. Defaults to `nil`.
-  ///   - delegate: Receives all other callbacks. Defaults to `nil`.
-  public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, maxResponseSize: Int? = nil,
-                          maxDownloadSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
-    self.init(redirectPolicy: redirectPolicy, pinningStorage: nil, pinningPolicy: nil,
-              maxResponseSize: maxResponseSize, maxDownloadSize: maxDownloadSize, delegate: delegate)
-  }
-
-  /// Creates a delegate that pins public keys by host.
+  /// Creates a delegate.
   ///
   /// ```swift
-  /// let delegate = HTTPSecurityDelegate(pinningPolicy: policy, reporter: .handler { result in
-  ///   if !result.isAccepted {
-  ///     logger.error("Pinning failed: \(result, privacy: .public)")
-  ///   }
-  /// })
+  /// let delegate = HTTPSecurityDelegate(pinningPolicy: policy, maxResponseSize: 10_000_000,
+  ///                                     reporter: .failuresOnly(.logger(logger)))
   /// ```
   ///
   /// - Parameters:
   ///   - redirectPolicy: Applied to redirects. Defaults to ``HTTPRedirectPolicy/default``.
-  ///   - pinningPolicy: Pins by host for server trust challenges.
+  ///   - pinningPolicy: Pins by host for server trust challenges, or `nil` for the system's validation
+  ///     only. Defaults to `nil`.
   ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
   ///   - maxDownloadSize: Largest file `download(for:)` writes, in bytes. Defaults to `nil`.
   ///   - delegate: Receives all other callbacks. Defaults to `nil`.
   ///   - reporter: Receives the result of every check `pinningPolicy` decides. Defaults to `nil`.
-  public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, pinningPolicy: HTTPPinningPolicy,
-                          maxResponseSize: Int? = nil, maxDownloadSize: Int? = nil,
-                          delegate: (any URLSessionTaskDelegate)? = nil, reporter: (any HTTPTrustReporter)? = nil) {
-    self.init(redirectPolicy: redirectPolicy, pinningStorage: nil, pinningPolicy: pinningPolicy,
-              maxResponseSize: maxResponseSize, maxDownloadSize: maxDownloadSize, delegate: delegate, reporter: reporter)
-  }
-
-  init(redirectPolicy: HTTPRedirectPolicy?, pinningStorage: (any Hashable & Sendable)?, pinningPolicy: HTTPPinningPolicy?,
-       maxResponseSize: Int?, maxDownloadSize: Int? = nil, delegate: (any URLSessionTaskDelegate)?,
-       reporter: (any HTTPTrustReporter)? = nil) {
+  public init(redirectPolicy: HTTPRedirectPolicy? = .default, pinningPolicy: HTTPPinningPolicy? = nil,
+              maxResponseSize: Int? = nil, maxDownloadSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil,
+              reporter: (any HTTPTrustReporter)? = nil) {
     self.redirectPolicy = redirectPolicy
-    self.pinningStorage = pinningStorage
     self.pinningPolicy = pinningPolicy
     self.maxResponseSize = maxResponseSize.map { Swift.max($0, 0) }
     self.maxDownloadSize = maxDownloadSize.map { Swift.max($0, 0) }
     self.delegate = delegate
     self.reporter = reporter
-  }
-
-  // MARK: Deprecated pinning
-
-  /// Pins for server trust challenges, as one ``HTTPPinningPolicy`` entry.
-  ///
-  /// - Parameters:
-  ///   - redirectPolicy: Applied to redirects. Defaults to ``HTTPRedirectPolicy/default``.
-  ///   - pinning: Pins for server trust challenges.
-  ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
-  ///   - delegate: Receives all other callbacks. Defaults to `nil`.
-  @available(*, deprecated, message: "Use init(pinningPolicy:) with an HTTPPinningPolicy of HTTPPublicKeyPin values")
-  public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, pinning: HTTPPublicKeyPinning?,
-                          maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
-    self.init(redirectPolicy: redirectPolicy, pinningStorage: pinning, pinningPolicy: pinning.map(HTTPPinningPolicy.init),
-              maxResponseSize: maxResponseSize, delegate: delegate)
-  }
-
-  /// The pins passed to the deprecated `init(redirectPolicy:pinning:maxResponseSize:delegate:)`, or `nil`.
-  /// Challenges are checked against ``pinningPolicy``, which holds the same pins.
-  @available(*, deprecated, message: "Use pinningPolicy")
-  public var pinning: HTTPPublicKeyPinning? {
-    pinningStorage as? HTTPPublicKeyPinning
   }
 
   // MARK: Redirects
@@ -270,25 +220,23 @@ extension URLSession {
       return secured
     }
     let redirectPolicy: HTTPRedirectPolicy?
-    let pinning: (any Hashable & Sendable)?
     let pinningPolicy: HTTPPinningPolicy?
     let callerLimit: Int?
     let callerDownloadLimit: Int?
     let reporter: (any HTTPTrustReporter)?
     switch secured {
     case let security as HTTPSecurityDelegate:
-      (redirectPolicy, pinning, pinningPolicy) = (security.redirectPolicy, security.pinningStorage, security.pinningPolicy)
-      (callerLimit, callerDownloadLimit, reporter) = (security.maxResponseSize, security.maxDownloadSize, security.reporter)
+      (redirectPolicy, pinningPolicy, reporter) = (security.redirectPolicy, security.pinningPolicy, security.reporter)
+      (callerLimit, callerDownloadLimit) = (security.maxResponseSize, security.maxDownloadSize)
     case let policy as HTTPRedirectPolicy:
-      (redirectPolicy, pinning, pinningPolicy, callerLimit, callerDownloadLimit, reporter) = (policy, nil, nil, nil, nil, nil)
+      (redirectPolicy, pinningPolicy, callerLimit, callerDownloadLimit, reporter) = (policy, nil, nil, nil, nil)
     default:
-      (redirectPolicy, pinning, pinningPolicy, callerLimit, callerDownloadLimit, reporter) = (.default, nil, nil, nil, nil, nil)
+      (redirectPolicy, pinningPolicy, callerLimit, callerDownloadLimit, reporter) = (.default, nil, nil, nil, nil)
     }
     let limits = [callerLimit, maxResponseSize(of: forwarded)].compactMap(\.self)
     let downloadLimits = [callerDownloadLimit, maxDownloadSize(of: forwarded)].compactMap(\.self)
-    return HTTPSecurityDelegate(redirectPolicy: redirectPolicy, pinningStorage: pinning, pinningPolicy: pinningPolicy,
-                                maxResponseSize: limits.min(), maxDownloadSize: downloadLimits.min(), delegate: forwarded,
-                                reporter: reporter)
+    return HTTPSecurityDelegate(redirectPolicy: redirectPolicy, pinningPolicy: pinningPolicy, maxResponseSize: limits.min(),
+                                maxDownloadSize: downloadLimits.min(), delegate: forwarded, reporter: reporter)
   }
 
   /// The redirect policy configured on `delegate`, or ``HTTPRedirectPolicy/default`` when it has none.

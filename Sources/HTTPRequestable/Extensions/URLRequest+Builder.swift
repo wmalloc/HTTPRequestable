@@ -110,21 +110,6 @@ public extension URLRequest {
     return request
   }
 
-  /// Sets whether the `URLRequest` should use pipelining.
-  ///
-  /// Foundation deprecates `httpShouldUsePipelining` on every platform; on Apple platforms it only
-  /// affects the classic URL loader.
-  ///
-  /// - Parameter httpShouldUsePipelining: A Boolean value indicating whether pipelining should be used.
-  /// - Returns: The modified `URLRequest` instance.
-  @available(*, deprecated, message: "HTTP/1 pipelining has known compatibility issues and only affects the classic URL loader; adopt HTTP/2 or HTTP/3 instead.")
-  @discardableResult
-  func setHttpShouldUsePipelining(_ httpShouldUsePipelining: Bool) -> Self {
-    var request = self
-    request.httpShouldUsePipelining = httpShouldUsePipelining
-    return request
-  }
-
   /// Sets whether the `URLRequest` allows cellular access.
   ///
   /// - Parameter allowsCellularAccess: A Boolean value indicating whether cellular access is allowed.
@@ -300,6 +285,32 @@ public extension URLRequest {
   func addHeaders(_ headers: [HTTPField]) -> Self {
     var request = self
     for header in headers {
+      request.addValue(header.value, forHTTPField: header.name)
+    }
+    return request
+  }
+}
+
+public extension URLRequest {
+  /// Sets the HTTP header fields of the `URLRequest` with the provided `HTTPFields`.
+  ///
+  /// - Parameter fields: An optional `HTTPFields` instance representing the headers to set. If `nil`, any existing headers are removed.
+  /// - Returns: The modified `URLRequest` instance.
+  @discardableResult
+  func setHttpHeaderFields(_ fields: HTTPFields?) -> Self {
+    var request = self
+    request.headerFields = fields
+    return request
+  }
+
+  /// Adds the HTTP header fields from the provided `HTTPFields` to the `URLRequest`.
+  ///
+  /// - Parameter fields: An instance of `HTTPFields` representing the headers to add.
+  /// - Returns: The modified `URLRequest` instance.
+  @discardableResult
+  func addHeaderFields(_ fields: HTTPFields) -> Self {
+    var request = self
+    for header in fields {
       request.addValue(header.value, forHTTPField: header.name)
     }
     return request

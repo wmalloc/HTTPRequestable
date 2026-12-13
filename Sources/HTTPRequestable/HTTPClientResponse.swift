@@ -135,7 +135,7 @@ public extension HTTPClientResponse {
   /// otherwise the same instance (`self`) is returned so callers can chain
   /// further operations.
   ///
-  /// - Throws: An error from either ``validateStatus(maxErrorBodySize:)`` or ``validateContentTypes(_:)-(some)``.
+  /// - Throws: An error from either ``validateStatus(maxErrorBodySize:)`` or ``validateContentTypes(_:)-(Sequence<HTTPContentType>)``.
   /// - Returns: `self`, allowing method chaining.
   @discardableResult
   func validate() throws -> Self {

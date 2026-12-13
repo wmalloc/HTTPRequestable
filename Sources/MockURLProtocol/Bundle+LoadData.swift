@@ -41,8 +41,8 @@ public extension Bundle {
   /// efficiency.
   ///
   /// - Parameters:
-  ///   - forResource: The resource name (without extension).
-  ///   - withExtension: The file’s extension.
+  ///   - resource: The resource name (without extension).
+  ///   - ext: The file’s extension.
   ///   - subdirectory: A folder inside the bundle where the resource is
   ///     located; defaults to `"MockData"`.
   /// - Returns: The raw data of the requested file.

@@ -259,10 +259,10 @@ struct InterceptorSecurityTests {
 
   #if canImport(ObjectiveC) && canImport(Security) && canImport(CryptoKit)
   @Test("The caller's settings survive an interceptor substituting the delegate")
-  @available(*, deprecated, message: "Tests deprecated pinning API")
-  func chainedDelegate() {
-    let pins = HTTPPublicKeyPinning(publicKeyHashes: ["pin"], hosts: ["origin.test"])
-    let caller = HTTPSecurityDelegate(pinning: pins, maxResponseSize: 100)
+  func chainedDelegate() throws {
+    let pin = try #require(HTTPPublicKeyPin(Data(repeating: 9, count: 32).base64EncodedString()))
+    let pins = HTTPPinningPolicy(["origin.test": [pin]])
+    let caller = HTTPSecurityDelegate(pinningPolicy: pins, maxResponseSize: 100)
     #expect(URLSession.chainedTaskDelegate(nil, caller: caller) === caller)
     #expect(URLSession.chainedTaskDelegate(caller, caller: caller) === caller)
     #expect(URLSession.chainedTaskDelegate(nil, caller: nil) === HTTPSecurityDelegate.default)
@@ -270,7 +270,7 @@ struct InterceptorSecurityTests {
     let plain = PlainDelegate()
     let chained = URLSession.chainedTaskDelegate(plain, caller: caller) as? HTTPSecurityDelegate
     #expect(chained?.delegate === plain)
-    #expect(chained?.pinning == pins)
+    #expect(chained?.pinningPolicy == pins)
     #expect(chained?.maxResponseSize == 100)
     #expect(chained?.redirectPolicy === HTTPRedirectPolicy.default)
 
@@ -280,7 +280,7 @@ struct InterceptorSecurityTests {
     let fromLooser = URLSession.chainedTaskDelegate(looser, caller: caller) as? HTTPSecurityDelegate
     #expect(fromLooser?.maxResponseSize == 100)
     #expect(fromLooser?.redirectPolicy === HTTPRedirectPolicy.default)
-    #expect(fromLooser?.pinning == pins)
+    #expect(fromLooser?.pinningPolicy == pins)
   }
 
   @Test("An interceptor passing a delegate with no redirect policy does not turn redirect protection off")

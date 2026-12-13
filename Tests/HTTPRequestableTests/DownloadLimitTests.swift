@@ -101,6 +101,28 @@ struct DownloadLimitTests {
     #expect(response.responseData == body)
   }
 
+  @Test("download(for:to:) applies the download limit and writes nothing")
+  func destinationOverLimit() async throws {
+    let before = downloadedFiles()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let destination = folder.appendingPathComponent("big.bin")
+
+    let url = try await stub(Data(repeating: 7, count: 2_000))
+    await #expect(throws: URLError(.dataLengthExceedsMaximum)) {
+      _ = try await session.download(for: url, to: destination, delegate: HTTPSecurityDelegate(maxDownloadSize: 1_000))
+    }
+    #expect(!FileManager.default.fileExists(atPath: destination.path))
+    #expect(downloadedFiles() == before)
+
+    let small = try await stub(Data(repeating: 7, count: 500))
+    let response = try await session.download(for: small, to: destination, delegate: HTTPSecurityDelegate(maxDownloadSize: 1_000))
+    #expect(response.responseFileURL == destination)
+    #expect(try Data(contentsOf: destination).count == 500)
+    #expect(downloadedFiles() == before)
+  }
+
   @Test("Negative limits are treated as zero, and an interceptor's delegate keeps the smaller limit")
   func limitPlumbing() {
     #expect(HTTPSecurityDelegate(maxDownloadSize: -5).maxDownloadSize == 0)

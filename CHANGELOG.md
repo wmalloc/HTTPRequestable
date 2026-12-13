@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.0]
+
+### Removed
+- **Breaking — deprecated APIs**: everything deprecated in 1.0.0 and 1.1.0 is removed. See [Upgrading to 2.0.0](Sources/HTTPRequestable/HTTPRequestable.docc/Upgrading.md#upgrading-to-200).
+  - `HTTPError.unacceptableStatusCode`: catch `HTTPStatusError` instead.
+  - `HTTPPublicKeyPinning`, `HTTPSecurityDelegate(pinning:)` and `HTTPSecurityDelegate.pinning`: use `HTTPPinningPolicy` with `HTTPSecurityDelegate(pinningPolicy:)`.
+  - `TrustError`, `HTTPServerTrustEvaluating` (including its `accept(challenge:certificates:)`, which accepted any server trust) and `HTTPPublicKeyPinning.evaluate(_:)`: use `HTTPPinningPolicy.evaluate(_:forHost:)`, which returns an `HTTPTrustResult`.
+  - The certificate helpers `Bundle.certificates`, `certificates(inDirectory:)`, `certificates(in:inDirectory:)`, `certificateExtensions` and `paths(forResourcesOfTypes:inDirectory:)`; `SecCertificate.publicKey`, `data` and `publicKeyData` and their versions on sequences of certificates; and `SecKey.data`.
+  - `HTTPEnvironment.setUser(_:)`, `setPassword(_:)`, `setPercentEncodedUser(_:)` and `setPercentEncodedPassword(_:)`: add an `Authorization` header instead.
+  - `URLRequest.setHttpShouldUsePipelining(_:)`.
+- **Breaking — unused and duplicate extensions**: these extensions on Foundation and HTTPTypes types are removed, because nothing used them or they duplicated an existing API.
+  - `Data.url_validateNotEmptyData()` and the same on `Data?`: check `isEmpty`.
+  - `URL.appendQueryItems(_:)` and `URL.byRemovingQueryItems`: use Foundation's `URL.appending(queryItems:)`, or `HTTPEnvironment.appendQueryItems(_:)`.
+  - `URLResponse.httpResponse` and `URLResponse.httpURLResponse`: use HTTPTypes' `HTTPURLResponse.httpResponse`. The library's throwing versions shared that name, so which one a call used depended on the variable's type.
+  - `HTTPURLResponse.value(forHTTPHeaderField: HTTPField.Name)` and the same on `[AnyHashable: Any]`: use `value(forHTTPHeaderField: name.rawName)`, which ignores case. The dictionary version was available on every `[AnyHashable: Any]` and missed names in other cases.
+  - `HTTPResponse.contentTypes`: use `contentType`.
+  - `URLRequest[header:]`: use `value(forHTTPHeaderField:)` and `setValue(_:forHTTPHeaderField:)`, or `URLRequest[field]` with an `HTTPField.Name`.
+  - `HTTPFields.combinedFields`: use `rawValue`.
+  - `String.url_userAgent`, `ProcessInfo.url_appName` and `OperatingSystemVersion.url_versionString` are now internal: use `HTTPField.defaultUserAgent`.
+
+### Added
+- **HTTPAuthenticationInterceptor**: Adds credentials from an `HTTPCredentialProvider` to requests for `allowedHosts`, over `https` or plain `http` to a loopback address, and on a `401` has the provider refresh them and sends the request once more. The provider returns any number of fields for each attempt, so a bearer token, a `Cookie`, or `Authorization` with a per-request DPoP proof all work, and `refresh(after:)` sees the rejected response, for example to store a DPoP nonce instead of fetching a new token. Requests rejected at the same time share one refresh, a second rejection is returned rather than retried, and a failed refresh is thrown to every waiting request.
+- **HTTPPinningPolicy.validate(_:forHost:)**: Checks a server trust like `evaluate(_:forHost:)`, but throws `HTTPTrustError`, carrying the full `HTTPTrustResult`, when the connection must be refused, so your own trust handling cannot let a connection through by forgetting to read the result. The error's description is the result's log line. `evaluate(_:forHost:)` stays for code that logs every check; ignoring its result is a compiler warning.
+- **download(for:to:replacingExisting:delegate:)**: Downloads a request and moves the file to a destination you choose, so it does not stay in the temporary directory. A status outside `2xx` throws `HTTPStatusError` and writes nothing, an existing file is kept unless `replacingExisting` is `true` (replaced atomically on Apple platforms), and the temporary file is removed whenever the call throws. Works for `URLSession` and for clients, through their interceptors, redirect protection and `maxDownloadSize`.
+- **HTTPError is Hashable**, so tests can expect a specific error, as in `#expect(throws: HTTPError.invalidURL)`.
+
+### Changed
+- **Breaking — requests are Sendable**: `HTTPRequestConfigurable` now inherits `Sendable`, and `Transformer` is `@Sendable`, so a request can be built in one task and sent from another, such as a task group or an actor, without concurrency warnings in Swift 6. A request type must store only `Sendable` values, and its `responseDataTransformer` may capture only `Sendable` values. Results do not have to be `Sendable`; `APIRequest`'s JSON initializer requires `ResultType: SendableMetatype`, which every concrete type satisfies.
+- **Breaking — plain http is refused on every platform**: A request's `url` throws `URLError(.appTransportSecurityRequiresSecureConnection)` for `http` to a host other than `localhost`, a name under `.localhost`, `127.0.0.0/8` or `::1` on Apple platforms too, where 1.1.0 left it to App Transport Security, whose exceptions apply app-wide. Return `true` from `allowsInsecureHTTP` for a development server; App Transport Security still applies as well.
+- **HTTPSecurityDelegate** has one initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`, with every parameter optional, replacing the separate initializers with and without `pinningPolicy`. Existing calls keep compiling.
+- **Documentation**: The guides moved from the README into a DocC catalog, `Sources/HTTPRequestable/HTTPRequestable.docc`, with a landing page grouping every public type. They are readable on GitHub and build into browsable documentation in Xcode; a `.spi.yml` lets the Swift Package Index host it. The README keeps the introduction, installation and quick start, and links to each guide.
+
+### Fixed
+- **User-Agent on simulators**: watchOS, tvOS and visionOS simulators were reported as `iOS(Simulator)`; each simulator now reports its own platform, as in `watchOS(Simulator)`.
+- **User-Agent OS version**: The OS is now given as `macOS 15.2.0` rather than `macOS Version 15.2 (Build 24C101)`, and as the version number rather than kernel text on Linux.
+- **URLSessionConfiguration.httpFields**: Reading it returned `nil` when any value in `httpAdditionalHeaders` was not a string, losing every header; such values are now written as text, and fields are sorted by name.
+
 ## [1.1.0]
 
 ### Added

@@ -33,11 +33,8 @@ struct URLBuildingTests {
   }
 
   private func expectInvalid(_ request: some HTTPRequestConfigurable, sourceLocation: SourceLocation = #_sourceLocation) {
-    #expect(sourceLocation: sourceLocation) {
+    #expect(throws: HTTPError.invalidURL, sourceLocation: sourceLocation) {
       _ = try request.httpRequest
-    } throws: { error in
-      guard case HTTPError.invalidURL = error else { return false }
-      return true
     }
   }
 
