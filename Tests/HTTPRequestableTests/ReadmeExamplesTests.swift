@@ -42,7 +42,7 @@ enum ReadmeExamples {
     let requestModifiers: [any HTTPRequestModifier]
     let interceptors: [any HTTPInterceptor] = []
 
-    init(session: URLSession = URLSession(configuration: .default), token: String) {
+    init(session: URLSession = URLSession(configuration: .ephemeral.hardened()), token: String) {
       self.session = session
       self.requestModifiers = [
         HTTPRequestHeadersModifier.defaultHeaderModifier,
