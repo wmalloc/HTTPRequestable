@@ -33,6 +33,7 @@ import FoundationNetworking
 ///
 /// For more information, consult the official Apple documentation:
 /// https://developer.apple.com/documentation/security/seccertificate
+@available(*, deprecated, message: "Pin public keys with HTTPPublicKeyPin hashes in an HTTPPinningPolicy instead of bundling certificates")
 public extension SecCertificate {
   var publicKey: SecKey? {
     let policy = SecPolicyCreateBasicX509()
@@ -66,6 +67,7 @@ public extension SecCertificate {
 /// - Extract the public key data from all certificates in the sequence.
 ///
 /// These methods are useful when working with multiple certificates, such as in a certificate chain.
+@available(*, deprecated, message: "Pin public keys with HTTPPublicKeyPin hashes in an HTTPPinningPolicy instead of bundling certificates")
 public extension Sequence where Iterator.Element == SecCertificate {
   /// Retrieves the raw data of all certificates in the sequence.
   ///

@@ -14,6 +14,11 @@ import FoundationNetworking
 /// `TrustError` is used to indicate specific issues encountered when working with
 /// certificates and trust validation. These errors can be used to diagnose and handle
 /// trust-related failures in a secure communication process.
+///
+/// Deprecated: ``HTTPPinningPolicy/evaluate(_:forHost:)`` returns an ``HTTPTrustResult`` instead, whose
+/// ``HTTPTrustResult/Outcome`` tells a refused host from a key that doesn't match and keeps the system's
+/// reason for rejecting a chain.
+@available(*, deprecated, message: "Use HTTPPinningPolicy.evaluate(_:forHost:), which returns an HTTPTrustResult")
 public enum TrustError: Error {
   /// Indicates that a required certificate could not be found.
   ///

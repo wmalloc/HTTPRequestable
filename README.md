@@ -325,23 +325,55 @@ Every request is protected by default:
 - **Header values**: `KeyedItem`, `Quality` and `HTTPContentType` reject values that would produce invalid
   or injected headers.
 
-On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response sizes:
+On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response sizes. An
+`HTTPPinningPolicy` gives each host its own pins:
 
 ```swift
-let pins = HTTPPublicKeyPinning(publicKeyHashes: ["<primary pin>", "<backup pin>"], hosts: ["api.example.com"])
-let delegate = HTTPSecurityDelegate(pinning: pins, maxResponseSize: 5_000_000)
+let policy = HTTPPinningPolicy([
+  "api.example.com": [
+    "LxpGyHQz+lJx1MwgSvOeNq/n1gW/kPEqMibyLAvUOiM=",  // current key
+    "uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="   // backup key
+  ]
+], includingSubdomainsOf: [
+  "cdn.example.net": ["sha256/uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="]
+])
+let delegate = HTTPSecurityDelegate(pinningPolicy: policy, maxResponseSize: 5_000_000)
 let articles = try await client.object(for: ArticlesRequest(environment: client.environment), delegate: delegate)
 ```
 
-A pin is the base64 SHA-256 of a certificate's public key. Always include a backup pin, such as the key of
-your next certificate, so a certificate change does not lock users out:
+The most specific entry for a host applies: an exact host, then the longest domain it is under. Hosts
+are compared ignoring case and a trailing dot. Hosts not listed get the system's usual validation; pass
+`otherHosts: .reject` when the app must only connect to pinned hosts.
+
+A pin is an `HTTPPublicKeyPin`: the base64 SHA-256 of a certificate's public key, with or without a
+`sha256/` prefix. A string literal that isn't a valid pin traps, so a typo is caught the first time the
+code runs; use `HTTPPublicKeyPin(_:)`, which returns `nil`, for pins read from configuration. Pins are
+always written as hashes, so the app ships no certificates. Always include a backup pin, such as the key
+of your next certificate, so a certificate change does not lock users out:
 
 ```sh
 openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null \
   | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64
 ```
 
-Pinning applies only when the session's own delegate does not handle server trust challenges.
+Pinning applies only when the session's own delegate does not handle server trust challenges. In your own
+trust handling, `policy.evaluate(trust, forHost: host)` returns an `HTTPTrustResult`: allow the connection
+only when its `isAccepted` is `true`. Its `outcome` says why a check failed, and its `presentedPins` are the
+keys the server sent, which is what you need when a certificate change breaks pinning.
+
+To log or report pin failures, give the delegate an `HTTPTrustReporter`. It hears about every connection the
+policy decides, but can't change the outcome. Ready-made ones log to a `Logger`, pass on only failures, or
+combine others:
+
+```swift
+let delegate = HTTPSecurityDelegate(pinningPolicy: policy, reporter: .combined([
+  .logger(logger),                                               // failures at .error, the rest at .debug
+  .failuresOnly(.handler { result in analytics.track("pin_failure", result.description) })
+]))
+```
+
+A reporter runs while the connection waits, so hand slow work, such as sending a report, to a task of its
+own.
 
 ## Uploads
 
@@ -444,7 +476,8 @@ Everything works on Apple platforms. On Linux and Android the package builds and
 but these need Apple-only Foundation APIs and are not available there:
 
 - `bytes(for:)` (streamed responses)
-- `HTTPSecurityDelegate`, `HTTPPublicKeyPinning` and the response size limit
+- `HTTPSecurityDelegate`, `HTTPPinningPolicy`, `HTTPPublicKeyPin`, `HTTPPublicKeyPinning` and the response
+  size limit
 - The `URLRequest` setters `setAttribution(_:)`, `setAllowsConstrainedNetworkAccess(_:)`,
   `setAllowsExpensiveNetworkAccess(_:)` and `setAssumesHTTP3Capable(_:)`
 
