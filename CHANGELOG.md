@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
   - `URLRequest.setHttpShouldUsePipelining(_:)`.
 
 ### Added
+- **download(for:to:replacingExisting:delegate:)**: Downloads a request and moves the file to a destination you choose, so it does not stay in the temporary directory. A status outside `2xx` throws `HTTPStatusError` and writes nothing, an existing file is kept unless `replacingExisting` is `true` (replaced atomically on Apple platforms), and the temporary file is removed whenever the call throws. Works for `URLSession` and for clients, through their interceptors, redirect protection and `maxDownloadSize`.
 - **HTTPError is Hashable**, so tests can expect a specific error, as in `#expect(throws: HTTPError.invalidURL)`.
 
 ### Changed

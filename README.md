@@ -97,6 +97,7 @@ decodes the JSON body into `[Article]`.
 - [Retries](Documentation/Retries.md): retry policies and `Retry-After`
 - [Security](Documentation/Security.md): redirects, plain `http`, public key pinning and size limits
 - [Uploads](Documentation/Uploads.md): multipart forms
+- [Downloads](Documentation/Downloads.md): downloading to a file, and where it ends up
 - [Content types](Documentation/ContentTypes.md): `HTTPContentType` and checking responses
 - [Macros](Documentation/Macros.md): `@Endpoint`, `#URL` and `#HTTPFieldName`
 - [Testing with MockURLProtocol](Documentation/Testing.md): tests that never reach the network
