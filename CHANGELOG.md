@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
   - `URLRequest.setHttpShouldUsePipelining(_:)`.
 
 ### Changed
+- **Breaking — requests are Sendable**: `HTTPRequestConfigurable` now inherits `Sendable`, and `Transformer` is `@Sendable`, so a request can be built in one task and sent from another, such as a task group or an actor, without concurrency warnings in Swift 6. A request type must store only `Sendable` values, and its `responseDataTransformer` may capture only `Sendable` values. Results do not have to be `Sendable`; `APIRequest`'s JSON initializer requires `ResultType: SendableMetatype`, which every concrete type satisfies.
 - **HTTPSecurityDelegate** has one initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`, with every parameter optional, replacing the separate initializers with and without `pinningPolicy`. Existing calls keep compiling.
 
 ## [1.1.0]

@@ -526,6 +526,11 @@ each one names the replacement. Then:
 - **`URLRequest.setHttpShouldUsePipelining(_:)` is removed**, as Foundation deprecates
   `httpShouldUsePipelining`.
 
+- **Requests are `Sendable`.** `HTTPRequestConfigurable` inherits `Sendable` and `Transformer` is `@Sendable`,
+  so requests can cross into task groups and actors. A request type that stores a non-`Sendable` value, or
+  whose `responseDataTransformer` captures one, no longer compiles: store `Sendable` values, such as a
+  struct of settings instead of a class, and create a decoder inside the closure rather than capturing one.
+
 `HTTPSecurityDelegate` now has a single initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`,
 with every parameter optional, so existing calls keep compiling.
 

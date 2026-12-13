@@ -18,6 +18,7 @@ public typealias HTTPMethod = HTTPRequest.Method
 ///
 /// This typealias defines a closure that takes an input value and returns
 /// an output value, potentially throwing an error during the transformation.
+/// It is `@Sendable`, so a request holding one can be sent to another task or actor.
 ///
 /// ## Example
 ///
@@ -26,10 +27,14 @@ public typealias HTTPMethod = HTTPRequest.Method
 ///     try JSONDecoder().decode(User.self, from: data)
 /// }
 /// ```
-public typealias Transformer<InputType, OutputType> = (InputType) throws -> OutputType
+public typealias Transformer<InputType, OutputType> = @Sendable (InputType) throws -> OutputType
 
 /// URL/HTTP Request builder protocol
-public protocol HTTPRequestConfigurable: URLConvertible, URLRequestConvertible, HTTPRequestConvertible {
+///
+/// Requests are `Sendable`, so they can be built in one task and sent from another, for example in a task
+/// group that fetches several items at once. Store only `Sendable` values in a request, and make its
+/// ``responseDataTransformer`` capture only `Sendable` values.
+public protocol HTTPRequestConfigurable: URLConvertible, URLRequestConvertible, HTTPRequestConvertible, Sendable {
   associatedtype ResultType
 
   /// Environment containing base URL and other configuration settings

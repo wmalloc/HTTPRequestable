@@ -89,7 +89,9 @@ public extension APIRequest where ResultType == Data {
   }
 }
 
-public extension APIRequest where ResultType: Decodable {
+// `SendableMetatype` lets the decoding closure, which is `@Sendable`, capture `ResultType.self`. Every
+// concrete type satisfies it; it does not require `ResultType` itself to be `Sendable`.
+public extension APIRequest where ResultType: Decodable & SendableMetatype {
   /// Creates a request whose response is decoded as `ResultType` using `JSONDecoder`.
   ///
   /// - Parameters:
