@@ -23,6 +23,7 @@ cannot change the request, and optionally pins server keys and limits response s
 - [Responses and errors](#responses-and-errors)
 - [Request modifiers](#request-modifiers)
 - [Interceptors](#interceptors)
+  - [Logging without credentials](#logging-without-credentials)
 - [Retries](#retries)
 - [Security](#security)
 - [Uploads](#uploads)
@@ -258,9 +259,35 @@ struct RequestIDInterceptor: HTTPInterceptor {
 - If an interceptor sends the request to a different origin, credential headers the request already
   carried, such as `Authorization`, are removed, and moving an `https` request to `http` fails.
 - Interceptors do not run for `bytes(for:)`, which streams the response; request modifiers do.
-- No logging interceptor is included. If you write one, keep credentials out of your logs: redact the
-  fields in `HTTPRedirectPolicy.defaultSensitiveHeaders` (and any others your API uses), and avoid logging
-  request or response bodies.
+
+### Logging without credentials
+
+No logging interceptor is included. If you write one, log `request.redactedDescription`, the method and
+URL without query values, path parameter values, user name, password or fragment, and
+`response.redactedDescription`, the status before the same. Log header fields with
+`redactedDescription()`, which hides the values of `HTTPField.Name.credentialNames` and of any field
+whose name looks like a credential, such as `X-Auth-Token`, while keeping what helps debugging:
+`Authorization: Bearer <redacted>`, cookie names, and the URLs in `Location`, `Content-Location`,
+`Referer` and `Link` without their query values, so an OAuth `code` in a redirect isn't logged.
+Interceptors run after request modifiers, so the request already carries the `Authorization` header a
+modifier added:
+
+```swift
+struct LoggingInterceptor: HTTPInterceptor {
+  func intercept(_ request: HTTPRequest, next: @escaping HTTPInterceptor.NextHandler,
+                 delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
+    print("→ \(request.redactedDescription)\n\(request.headerFields.redactedDescription())")
+    let response = try await next(request, delegate)
+    print("← \(response.redactedDescription)\n\(response.headerFields.redactedDescription())")
+    return response
+  }
+}
+```
+
+The path is kept, so for endpoints with a secret in the path, such as `/reset/<token>`, log
+`request.redactedDescription(includingPath: false)` instead. `URL` and `URLRequest` have the same
+`redactedDescription` for code that logs from Foundation types. Pass `redactedDescription(redacting:)` a
+larger set for other fields your API uses for secrets, and avoid logging request or response bodies.
 
 ## Retries
 
@@ -289,8 +316,9 @@ The default is no retries. `RetryPolicy.default` is 3 retries starting at 1 seco
 
 Every request is protected by default:
 
-- **Redirects**: a redirect to another origin drops `Authorization`, `Cookie`, `Proxy-Authorization` and
-  `X-API-Key`, and a redirect from `https` to `http` is not followed. See `HTTPRedirectPolicy`.
+- **Redirects**: a redirect to another origin drops the credential fields in `HTTPField.Name.credentialNames`
+  (`Authorization`, `Proxy-Authorization`, `User-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key` and
+  `DPoP`), and a redirect from `https` to `http` is not followed. See `HTTPRedirectPolicy`.
 - **URLs**: path segments and query values are percent-encoded so they cannot add segments or parameters,
   `.` and `..` segments throw, and a user name or password in the environment is never sent. Use an
   `Authorization` header instead.

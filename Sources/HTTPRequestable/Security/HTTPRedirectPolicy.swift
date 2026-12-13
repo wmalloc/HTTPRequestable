@@ -24,10 +24,9 @@ public final class HTTPRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendabl
   /// on cross-origin redirects.
   public static let `default` = HTTPRedirectPolicy()
 
-  /// Header fields that are removed when a redirect leaves the origin of the request.
-  public static let defaultSensitiveHeaders: Set<HTTPField.Name> = [
-    .authorization, .cookie, .proxyAuthorization, .xAPIKey
-  ]
+  /// Header fields that are removed when a redirect leaves the origin of the request: the credential
+  /// fields in ``HTTPTypes/HTTPField/Name/credentialNames``, which logs redact too.
+  public static let defaultSensitiveHeaders: Set<HTTPField.Name> = HTTPField.Name.credentialNames
 
   /// When `true`, a redirect from `https` to any other scheme is not followed.
   public let blocksDowngrade: Bool
