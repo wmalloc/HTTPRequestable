@@ -46,18 +46,6 @@ public extension URLRequest {
     addValue(value, forHTTPHeaderField: name.rawName)
   }
 
-  /// Accesses the value of an HTTP header field using a string key.
-  ///
-  /// - Parameter key: The name of the HTTP header field.
-  /// - Returns: The value of the HTTP header field, or `nil` if the field is not set.
-  subscript(header key: String) -> String? {
-    get {
-      value(forHTTPHeaderField: key)
-    }
-    set {
-      setValue(newValue, forHTTPHeaderField: key)
-    }
-  }
 
   /// Accesses the value of an HTTP field using an `HTTPField.Name` key.
   ///

@@ -20,23 +20,3 @@ public extension HTTPURLResponse {
     Status(integerLiteral: statusCode)
   }
 }
-
-/// Extension providing a method for accessing header values by field name.
-public extension HTTPURLResponse {
-  /// A method that returns the value for a specified HTTP header field, checking both canonical and raw names if necessary.
-  /// - Parameter field: The `HTTPField.Name` representing the header field to retrieve.
-  /// - Returns: An optional string containing the value of the specified header field, or `nil` if the field is not found.
-  func value(forHTTPHeaderField field: HTTPField.Name) -> String? {
-    value(forHTTPHeaderField: field.canonicalName) ?? value(forHTTPHeaderField: field.rawName)
-  }
-}
-
-/// Extension providing a method for accessing header values from dictionaries by field name.
-public extension [AnyHashable: Any] {
-  /// A method that returns the value for a specified HTTP header field, checking both canonical and raw names if necessary.
-  /// - Parameter field: The `HTTPField.Name` representing the header field to retrieve.
-  /// - Returns: An optional string containing the value of the specified header field, or `nil` if the field is not found.
-  func value(forHTTPHeaderField field: HTTPField.Name) -> String? {
-    (self[field.canonicalName] ?? self[field.rawName]) as? String
-  }
-}

@@ -9,7 +9,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public extension ProcessInfo {
+extension ProcessInfo {
   var url_appName: String? {
     arguments.first?.split(separator: "/").last.map(String.init)
   }

@@ -9,7 +9,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public extension OperatingSystemVersion {
+extension OperatingSystemVersion {
   var url_versionString: String {
     "\(majorVersion).\(minorVersion).\(patchVersion)"
   }

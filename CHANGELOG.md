@@ -12,6 +12,15 @@ All notable changes to this project will be documented in this file.
   - The certificate helpers `Bundle.certificates`, `certificates(inDirectory:)`, `certificates(in:inDirectory:)`, `certificateExtensions` and `paths(forResourcesOfTypes:inDirectory:)`; `SecCertificate.publicKey`, `data` and `publicKeyData` and their versions on sequences of certificates; and `SecKey.data`.
   - `HTTPEnvironment.setUser(_:)`, `setPassword(_:)`, `setPercentEncodedUser(_:)` and `setPercentEncodedPassword(_:)`: add an `Authorization` header instead.
   - `URLRequest.setHttpShouldUsePipelining(_:)`.
+- **Breaking — unused and duplicate extensions**: these extensions on Foundation and HTTPTypes types are removed, because nothing used them or they duplicated an existing API.
+  - `Data.url_validateNotEmptyData()` and the same on `Data?`: check `isEmpty`.
+  - `URL.appendQueryItems(_:)` and `URL.byRemovingQueryItems`: use Foundation's `URL.appending(queryItems:)`, or `HTTPEnvironment.appendQueryItems(_:)`.
+  - `URLResponse.httpResponse` and `URLResponse.httpURLResponse`: use HTTPTypes' `HTTPURLResponse.httpResponse`. The library's throwing versions shared that name, so which one a call used depended on the variable's type.
+  - `HTTPURLResponse.value(forHTTPHeaderField: HTTPField.Name)` and the same on `[AnyHashable: Any]`: use `value(forHTTPHeaderField: name.rawName)`, which ignores case. The dictionary version was available on every `[AnyHashable: Any]` and missed names in other cases.
+  - `HTTPResponse.contentTypes`: use `contentType`.
+  - `URLRequest[header:]`: use `value(forHTTPHeaderField:)` and `setValue(_:forHTTPHeaderField:)`, or `URLRequest[field]` with an `HTTPField.Name`.
+  - `HTTPFields.combinedFields`: use `rawValue`.
+  - `String.url_userAgent`, `ProcessInfo.url_appName` and `OperatingSystemVersion.url_versionString` are now internal: use `HTTPField.defaultUserAgent`.
 
 ### Added
 - **HTTPAuthenticationInterceptor**: Adds credentials from an `HTTPCredentialProvider` to requests for `allowedHosts`, over `https` or plain `http` to a loopback address, and on a `401` has the provider refresh them and sends the request once more. The provider returns any number of fields for each attempt, so a bearer token, a `Cookie`, or `Authorization` with a per-request DPoP proof all work, and `refresh(after:)` sees the rejected response, for example to store a DPoP nonce instead of fetching a new token. Requests rejected at the same time share one refresh, a second rejection is returned rather than retried, and a failed refresh is thrown to every waiting request.

@@ -18,11 +18,4 @@ public extension HTTPResponse {
   var contentType: HTTPContentType? {
     headerFields[.contentType].flatMap(HTTPContentType.init(rawValue:))
   }
-
-  /// The media type in the response's `Content-Type` header, as a set of one.
-  ///
-  /// Returns `nil` if the header is missing or blank, or is not a valid media type. See ``contentType``.
-  var contentTypes: Set<HTTPContentType>? {
-    contentType.map { [$0] }
-  }
 }

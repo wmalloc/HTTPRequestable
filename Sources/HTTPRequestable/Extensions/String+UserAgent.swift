@@ -9,7 +9,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public extension String {
+extension String {
   static var url_userAgent: String {
     let infoDictionary = Bundle.main.infoDictionary
     let appName = infoDictionary?["CFBundleExecutable"] as? String ?? ProcessInfo.processInfo.url_appName ?? "Unknown App"

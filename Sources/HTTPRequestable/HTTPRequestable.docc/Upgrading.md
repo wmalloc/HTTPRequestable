@@ -28,6 +28,12 @@ each one names the replacement. Then:
 - **`HTTPEnvironment.setUser(_:)`, `setPassword(_:)`, `setPercentEncodedUser(_:)` and
   `setPercentEncodedPassword(_:)` are removed.** Requests never sent URL credentials; add an
   `Authorization` header instead.
+- **Unused and duplicate extensions are removed.** Use `isEmpty` instead of `url_validateNotEmptyData()`,
+  Foundation's `URL.appending(queryItems:)` instead of `URL.appendQueryItems(_:)`, HTTPTypes'
+  `HTTPURLResponse.httpResponse` instead of `URLResponse.httpResponse`, `value(forHTTPHeaderField:)` with a
+  field's `rawName` instead of the `HTTPField.Name` overloads, `contentType` instead of
+  `HTTPResponse.contentTypes`, and `HTTPField.defaultUserAgent` instead of `String.url_userAgent`. The
+  [changelog](https://github.com/wmalloc/HTTPRequestable/blob/main/CHANGELOG.md) lists every one.
 - **`URLRequest.setHttpShouldUsePipelining(_:)` is removed**, as Foundation deprecates
   `httpShouldUsePipelining`.
 

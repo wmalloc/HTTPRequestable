@@ -138,9 +138,7 @@ struct ContentTypeHeaderTests {
   func responseContentType() {
     let response = HTTPResponse(status: .ok, headerFields: [.contentType: #"text/plain; a="x,y""#])
     #expect(response.contentType == HTTPContentType(#"text/plain; a="x,y""# as String))
-    #expect(response.contentTypes?.count == 1)
     #expect(HTTPResponse(status: .ok, headerFields: [.contentType: "not valid"]).contentType == nil)
-    #expect(HTTPResponse(status: .ok).contentTypes == nil)
   }
 
   @Test("Accept ranges drop q, leave out q=0 and invalid entries, and keep quoted commas together")

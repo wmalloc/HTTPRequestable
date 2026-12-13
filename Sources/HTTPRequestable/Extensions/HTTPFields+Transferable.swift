@@ -26,7 +26,7 @@ public extension HTTPFields {
   }
 
   /// A computed property that combines the fields into a dictionary where keys are `HTTPField.Name` and values are header values as strings.
-  var combinedFields: [HTTPField.Name: String] {
+  private var combinedFields: [HTTPField.Name: String] {
     reduce(into: [:]) { $0[$1.name] = self[$1.name] }
   }
 
