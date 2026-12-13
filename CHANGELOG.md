@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.0]
+
+### Added
+- **HTTPStatusError**: The error for a status outside `2xx`. It carries the `response`, so its `status` and header fields such as `Retry-After` or `WWW-Authenticate`, and the response body as `data`, so a caller can read a server's error payload where it catches the error, as in `catch let error as HTTPStatusError where error.status == .badRequest`. `decode(_:using:)` decodes the body; for HTML or plain-text error pages, `contentType` is the parsed `Content-Type` and `text` is the body decoded with its `charset` (UTF-8, UTF-16, ISO-8859-1, Windows-1252 or US-ASCII; UTF-8 when none is named), and `isClientError`, `isServerError` and `isRetryable(under:)` (which follows a `RetryPolicy`, by default `429` and `503`) sort statuses. Its description is `Unacceptable HTTP status code: 404 Not Found` and never includes the body. It is `Hashable` and bridges to `NSError` with the status code as its `code`.
+- **Error bodies are capped**: An error built from a response keeps at most 64 KiB (`HTTPStatusError.defaultMaxBodySize`) of the body and sets `isTruncated` when it was longer. Set `HTTPRequestConfigurable.maxErrorBodySize` to change the limit for a request, or pass `maxBodySize:` to `HTTPClientResponse.error(maxBodySize:)` or `maxErrorBodySize:` to `validateStatus(maxErrorBodySize:)`. For a download only that much of the downloaded file is read.
+
+### Changed
+- **Breaking — HTTPStatusError replaces HTTPError.unacceptableStatusCode**: `object(for:)`, `HTTPClientResponse.validateStatus()` and the default `validateResponse(_:)` throw `HTTPStatusError`. `HTTPError.unacceptableStatusCode` is deprecated and no longer thrown, so code that uses it still compiles, with a warning, but a `catch` clause that matches it no longer catches anything. Catch `HTTPStatusError` and read its `status`. `HTTPResponse.error` and `HTTPClientResponse.error` return `HTTPStatusError?` instead of `(any Error)?`; `HTTPResponse.error` has empty `data`, since an `HTTPResponse` has no body.
+
 ## [1.0.0]
 
 ### Added

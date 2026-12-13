@@ -234,7 +234,7 @@ extension URLSession: HTTPTransportable {
   ///   - delegate: Task-specific delegate, defaults to nil.
   /// - Returns: The decoded result.
   /// - Throws: Any error thrown while sending the request, by `validateResponse(_:)` (by default
-  ///   `HTTPError.unacceptableStatusCode` for a status outside `2xx`), or by the transformer.
+  ///   ``HTTPStatusError`` for a status outside `2xx`), or by the transformer.
   public func object<R: HTTPRequestConfigurable>(for request: R, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> R.ResultType {
     let response = try await performRequest(request, delegate: delegate)
     try request.validateResponse(response)

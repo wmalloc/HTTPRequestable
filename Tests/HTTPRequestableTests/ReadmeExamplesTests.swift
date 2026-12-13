@@ -103,12 +103,13 @@ enum ReadmeExamples {
     let environment: HTTPEnvironment
 
     func validateResponse(_ response: HTTPClientResponse) throws {
-      guard response.response.status.kind == .successful else {
-        if let apiError = try? JSONDecoder().decode(APIError.self, from: response.responseData) {
-          throw apiError
-        }
-        throw HTTPError.unacceptableStatusCode(response.response.status)
+      guard let error = response.error(maxBodySize: maxErrorBodySize) else {
+        return
       }
+      if let apiError = try? error.decode(APIError.self) {
+        throw apiError
+      }
+      throw error
     }
   }
 
@@ -245,14 +246,15 @@ struct ReadmeExamplesTests {
     let request = ReadmeExamples.ArticleRequest(environment: client.environment, id: 42)
     try await stub(request, status: 404, body: #"{"message": "missing"}"#)
 
-    var caught: HTTPResponse.Status?
+    var caught: HTTPStatusError?
     do {
       let article = try await client.object(for: request)
       Issue.record("Expected a 404, got \(article.title)")
-    } catch HTTPError.unacceptableStatusCode(let status) where status == .notFound {
-      caught = status
+    } catch let error as HTTPStatusError where error.status == .notFound {
+      caught = error
     }
-    #expect(caught == .notFound)
+    #expect(caught?.status == .notFound)
+    #expect(caught?.data == Data(#"{"message": "missing"}"#.utf8))
   }
 
   @Test("The validateResponse example throws the API's own error")
