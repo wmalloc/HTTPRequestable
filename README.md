@@ -30,6 +30,7 @@ cannot change the request, and optionally pins server keys and limits response s
 - [Macros](#macros)
 - [Testing with MockURLProtocol](#testing-with-mockurlprotocol)
 - [Platforms](#platforms)
+- [Upgrading to 1.1.0](#upgrading-to-110)
 - [Upgrading to 1.0.0](#upgrading-to-100)
 
 ## Requirements
@@ -180,15 +181,21 @@ struct CreateArticleRequest: HTTPRequestConfigurable {
 
 ## Responses and errors
 
-`object(for:)` throws `HTTPError.unacceptableStatusCode` for any status outside `2xx`, so an error page
-is never decoded as a result. A `Void` result accepts an empty body, such as a `204 No Content`:
+`object(for:)` throws `HTTPStatusError` for any status outside `2xx`, so an error page is never decoded
+as a result. The error carries the `response`, so its `status` and header fields such as `Retry-After`,
+and up to 64 KiB of the body as `data` (set a request's `maxErrorBodySize` to keep more or less);
+`decode(_:)` decodes that body. Error pages aren't always JSON: check `contentType` first, and read an
+HTML or plain-text body with `text`, which follows the `charset` and falls back to UTF-8. `isClientError`,
+`isServerError` and `isRetryable(under:)` sort statuses without spelling out ranges. The body is never
+part of the error's description, so logging the error doesn't log it. A `Void` result accepts an empty
+body, such as a `204 No Content`:
 
 ```swift
 do {
   let article = try await client.object(for: ArticleRequest(environment: client.environment, id: 42))
   print(article.title)
-} catch HTTPError.unacceptableStatusCode(let status) where status == .notFound {
-  print("No such article")
+} catch let error as HTTPStatusError where error.status == .notFound {
+  print("No such article: \(String(decoding: error.data, as: UTF8.self))")
 }
 ```
 
@@ -205,12 +212,13 @@ struct ProfileRequest: HTTPRequestConfigurable {
   let environment: HTTPEnvironment
 
   func validateResponse(_ response: HTTPClientResponse) throws {
-    guard response.response.status.kind == .successful else {
-      if let apiError = try? JSONDecoder().decode(APIError.self, from: response.responseData) {
-        throw apiError
-      }
-      throw HTTPError.unacceptableStatusCode(response.response.status)
+    guard let error = response.error(maxBodySize: maxErrorBodySize) else {
+      return
     }
+    if let apiError = try? error.decode(APIError.self) {
+      throw apiError
+    }
+    throw error
   }
 }
 ```
@@ -416,6 +424,17 @@ Redirect protection still applies on Linux and Android, but a delegate you pass 
 being wrapped.
 
 Android builds use the [Swift SDK for Android](https://www.swift.org/documentation/articles/swift-sdk-for-android-getting-started.html).
+
+## Upgrading to 1.1.0
+
+1.1.0 has one breaking change:
+
+- **A status outside `2xx` throws `HTTPStatusError`.** `object(for:)`, `validateStatus()` and the default
+  `validateResponse(_:)` throw `HTTPStatusError`, which carries the response body as `data` as well as the
+  `status`. `HTTPError.unacceptableStatusCode` is deprecated and no longer thrown: code that uses it
+  still compiles, with a warning, but `catch HTTPError.unacceptableStatusCode(let status)` no longer
+  catches anything. Replace it with `catch let error as HTTPStatusError` and read `error.status`. `HTTPResponse.error` and
+  `HTTPClientResponse.error` now return `HTTPStatusError?` instead of `(any Error)?`.
 
 ## Upgrading to 1.0.0
 

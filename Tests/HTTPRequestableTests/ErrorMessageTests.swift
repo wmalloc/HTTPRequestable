@@ -16,12 +16,19 @@ struct ErrorMessageTests {
     (.cannotConvertToHTTPURLResponse, "Cannot convert URLResponse to HTTPURLResponse."),
     (.contentTypeHeaderMissing, "ContentType header is missing."),
     (.invalidContentType, "ContentType header value is invalid"),
-    (.headerValueMissing("mockIdentifier"), "Header missing value: mockIdentifier"),
-    (.unacceptableStatusCode(.notFound), "Unacceptable HTTP status code: 404")
+    (.headerValueMissing("mockIdentifier"), "Header missing value: mockIdentifier")
   ])
   func httpErrors(error: HTTPError, description: String) {
     #expect(error.description == description)
     #expect(error.errorDescription == description)
+  }
+
+  @Test("The deprecated unacceptableStatusCode keeps its description")
+  @available(*, deprecated, message: "Tests a deprecated case")
+  func deprecatedUnacceptableStatusCode() {
+    let error = HTTPError.unacceptableStatusCode(.notFound)
+    #expect(error.description == "Unacceptable HTTP status code: 404")
+    #expect(error.errorDescription == "Unacceptable HTTP status code: 404")
   }
 
   @Test("MultipartFormError descriptions start with their message")

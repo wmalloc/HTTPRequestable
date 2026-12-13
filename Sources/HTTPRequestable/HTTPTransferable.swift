@@ -256,8 +256,8 @@ public extension HTTPTransferable {
   ///   `request.responseDataTransformer` to the raw data.
   ///
   /// - Throws: Any error thrown while sending the request, by
-  ///   `validateResponse(_:)` (by default `HTTPError.unacceptableStatusCode`
-  ///   for a status outside `2xx`), or by the transformer.
+  ///   `validateResponse(_:)` (by default ``HTTPStatusError`` for a status
+  ///   outside `2xx`), or by the transformer.
   ///
   /// This method is typically used inside a higher‑level service or
   /// repository that hides the details of HTTP communication from its

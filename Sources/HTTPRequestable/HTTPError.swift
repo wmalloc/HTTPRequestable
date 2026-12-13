@@ -34,7 +34,11 @@ public enum HTTPError: LocalizedError, Sendable {
   /// Thrown when header value is missing
   case headerValueMissing(String)
 
-  /// Thrown when the response status is not in the successful range.
+  /// The response status is not in the successful range.
+  ///
+  /// No longer thrown: a status outside `2xx` throws ``HTTPStatusError``, which also carries the
+  /// response body. A `catch` clause that matches this case no longer catches anything.
+  @available(*, deprecated, message: "No longer thrown; catch HTTPStatusError and read its status")
   case unacceptableStatusCode(HTTPResponse.Status)
 
   public var errorDescription: String? {
