@@ -86,10 +86,25 @@ public extension HTTPClientResponse {
     }
   }
 
-  /// If there was a server error
-  @inlinable
-  var error: Error? {
-    response.error
+  /// The error for a status outside `2xx`, carrying the response and up to
+  /// ``HTTPStatusError/defaultMaxBodySize`` bytes of its body; `nil` for a successful response.
+  ///
+  /// Use ``error(maxBodySize:)`` to keep more or less of the body.
+  var error: HTTPStatusError? {
+    error(maxBodySize: HTTPStatusError.defaultMaxBodySize)
+  }
+
+  /// The error for a status outside `2xx`, carrying the response and up to `maxBodySize` bytes of its
+  /// body; `nil` for a successful response.
+  ///
+  /// For a download only that much of ``responseFileURL`` is read, and the body is empty if the file
+  /// can't be read.
+  /// - Parameter maxBodySize: The most body bytes to keep. A longer body is cut and the error's
+  ///   ``HTTPStatusError/isTruncated`` is `true`; `0` or less keeps none.
+  /// - Returns: The error, or `nil` when the status is in the successful range.
+  func error(maxBodySize: Int) -> HTTPStatusError? {
+    guard !isSuccessful else { return nil }
+    return HTTPStatusError(response: response, body: responseBody, maxBodySize: maxBodySize)
   }
 
   /// Status code
@@ -120,7 +135,7 @@ public extension HTTPClientResponse {
   /// otherwise the same instance (`self`) is returned so callers can chain
   /// further operations.
   ///
-  /// - Throws: An error from either ``validateStatus()`` or ``validateContentTypes(_:)-(some)``.
+  /// - Throws: An error from either ``validateStatus(maxErrorBodySize:)`` or ``validateContentTypes(_:)-(some)``.
   /// - Returns: `self`, allowing method chaining.
   @discardableResult
   func validate() throws -> Self {
@@ -130,12 +145,14 @@ public extension HTTPClientResponse {
   }
 
   /// Validates the result for a given status code.
+  /// - Parameter maxErrorBodySize: The most body bytes the thrown error keeps; defaults to
+  ///   ``HTTPStatusError/defaultMaxBodySize``.
   /// - Returns: Self if the status code indicates success.
-  /// - Throws: ``HTTPError/unacceptableStatusCode(_:)`` when the status is not in the successful range.
+  /// - Throws: ``HTTPStatusError``, carrying the response and body, when the status is not in the successful range.
   @discardableResult
-  func validateStatus() throws -> Self {
-    if response.status.kind != .successful {
-      throw HTTPError.unacceptableStatusCode(response.status)
+  func validateStatus(maxErrorBodySize: Int = HTTPStatusError.defaultMaxBodySize) throws -> Self {
+    if let error = error(maxBodySize: maxErrorBodySize) {
+      throw error
     }
     return self
   }

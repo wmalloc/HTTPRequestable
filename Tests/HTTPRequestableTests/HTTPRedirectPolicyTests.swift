@@ -16,6 +16,7 @@ struct HTTPRedirectPolicyTests {
     request.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
     request.setValue("session=1", forHTTPHeaderField: "Cookie")
     request.setValue("key", forHTTPHeaderField: "X-API-Key")
+    request.setValue("proof", forHTTPHeaderField: "DPoP")
     request.setValue("keep", forHTTPHeaderField: "Accept")
     return request
   }
@@ -33,6 +34,7 @@ struct HTTPRedirectPolicyTests {
     #expect(result.value(forHTTPHeaderField: "Authorization") == nil)
     #expect(result.value(forHTTPHeaderField: "Cookie") == nil)
     #expect(result.value(forHTTPHeaderField: "X-API-Key") == nil)
+    #expect(result.value(forHTTPHeaderField: "DPoP") == nil)
     #expect(result.value(forHTTPHeaderField: "Accept") == "keep")
   }
 

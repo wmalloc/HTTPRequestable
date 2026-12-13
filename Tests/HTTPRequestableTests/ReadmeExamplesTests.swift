@@ -103,12 +103,13 @@ enum ReadmeExamples {
     let environment: HTTPEnvironment
 
     func validateResponse(_ response: HTTPClientResponse) throws {
-      guard response.response.status.kind == .successful else {
-        if let apiError = try? JSONDecoder().decode(APIError.self, from: response.responseData) {
-          throw apiError
-        }
-        throw HTTPError.unacceptableStatusCode(response.response.status)
+      guard let error = response.error(maxBodySize: maxErrorBodySize) else {
+        return
       }
+      if let apiError = try? error.decode(APIError.self) {
+        throw apiError
+      }
+      throw error
     }
   }
 
@@ -120,6 +121,16 @@ enum ReadmeExamples {
       var request = request
       request.headerFields[.xRequestID] = UUID().uuidString
       return try await next(request, delegate)
+    }
+  }
+
+  struct LoggingInterceptor: HTTPInterceptor {
+    func intercept(_ request: HTTPRequest, next: @escaping HTTPInterceptor.NextHandler,
+                   delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
+      print("→ \(request.redactedDescription)\n\(request.headerFields.redactedDescription())")
+      let response = try await next(request, delegate)
+      print("← \(response.redactedDescription)\n\(response.headerFields.redactedDescription())")
+      return response
     }
   }
 
@@ -245,14 +256,15 @@ struct ReadmeExamplesTests {
     let request = ReadmeExamples.ArticleRequest(environment: client.environment, id: 42)
     try await stub(request, status: 404, body: #"{"message": "missing"}"#)
 
-    var caught: HTTPResponse.Status?
+    var caught: HTTPStatusError?
     do {
       let article = try await client.object(for: request)
       Issue.record("Expected a 404, got \(article.title)")
-    } catch HTTPError.unacceptableStatusCode(let status) where status == .notFound {
-      caught = status
+    } catch let error as HTTPStatusError where error.status == .notFound {
+      caught = error
     }
-    #expect(caught == .notFound)
+    #expect(caught?.status == .notFound)
+    #expect(caught?.data == Data(#"{"message": "missing"}"#.utf8))
   }
 
   @Test("The validateResponse example throws the API's own error")
@@ -293,8 +305,15 @@ struct ReadmeExamplesTests {
     let client = APIClient(session: mockSession(), token: "test")
     try await stub(ArticlesRequest(environment: client.environment), body: #"[{"id": 2, "title": "Pinned"}]"#)
 
-    let pins = HTTPPublicKeyPinning(publicKeyHashes: ["<primary pin>", "<backup pin>"], hosts: ["api.example.com"])
-    let delegate = HTTPSecurityDelegate(pinning: pins, maxResponseSize: 5000000)
+    let policy = HTTPPinningPolicy([
+      "api.example.com": [
+        "LxpGyHQz+lJx1MwgSvOeNq/n1gW/kPEqMibyLAvUOiM=",  // current key
+        "uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="   // backup key
+      ]
+    ], includingSubdomainsOf: [
+      "cdn.example.net": ["sha256/uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="]
+    ])
+    let delegate = HTTPSecurityDelegate(pinningPolicy: policy, maxResponseSize: 5000000)
     let articles = try await client.object(for: ArticlesRequest(environment: client.environment), delegate: delegate)
     #expect(articles.map(\.title) == ["Pinned"])
   }

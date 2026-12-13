@@ -10,7 +10,8 @@ import HTTPRequestable
 public final class HackerNews: HTTPTransferable, Sendable {
   public static let shared = HackerNews()
   public let requestModifiers: [any HTTPRequestModifier]
-  public let interceptors: [any HTTPInterceptor] = []
+  /// Logs every response, redacted; see ``ResponseLoggingInterceptor``.
+  public let interceptors: [any HTTPInterceptor] = [ResponseLoggingInterceptor(logsHeaderFields: true)]
 
   public let environment: HTTPEnvironment = .init(authority: "hacker-news.firebaseio.com", path: "/v0")
   public let session: URLSession
@@ -18,7 +19,7 @@ public final class HackerNews: HTTPTransferable, Sendable {
   public let retryPolicy: RetryPolicy? = RetryPolicy()
 
   /// The task delegate every request is sent with, or `nil` for the library's default protection
-  /// (its redirect policy). Use ``init(session:pinning:)`` to pin the server's public keys.
+  /// (its redirect policy). Use ``init(session:pinningPolicy:)`` to pin the server's public keys.
   public let requestDelegate: (any URLSessionTaskDelegate)?
 
   /// Creates a client.
@@ -86,18 +87,17 @@ public extension HackerNews {
   /// ```
   ///
   /// ```swift
-  /// let pins = HTTPPublicKeyPinning(publicKeyHashes: ["<primary pin>", "<backup pin>"],
-  ///                                 hosts: ["hacker-news.firebaseio.com"])
-  /// let client = HackerNews(pinning: pins)
+  /// let policy = HTTPPinningPolicy(["hacker-news.firebaseio.com": ["<primary pin>", "<backup pin>"]])
+  /// let client = HackerNews(pinningPolicy: policy)
   /// ```
   ///
   /// - Parameters:
   ///   - session: The session used for all requests. Its own delegate must not handle server trust
   ///     challenges, or it replaces the pinning.
-  ///   - pinning: The public key pins.
+  ///   - pinningPolicy: The public key pins, by host.
   convenience init(session: URLSession = URLSession(configuration: .default, delegate: nil, delegateQueue: nil),
-                   pinning: HTTPPublicKeyPinning) {
-    self.init(session: session, requestDelegate: HTTPSecurityDelegate(pinning: pinning))
+                   pinningPolicy: HTTPPinningPolicy) {
+    self.init(session: session, requestDelegate: HTTPSecurityDelegate(pinningPolicy: pinningPolicy))
   }
 }
 #endif

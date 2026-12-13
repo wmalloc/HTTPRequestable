@@ -93,17 +93,58 @@ public protocol HTTPRequestConfigurable: URLConvertible, URLRequestConvertible, 
   ///
   /// - Parameter response: The response, with its status, headers and body.
   /// - Throws: An error to stop the response from being decoded. The default throws
-  ///   `HTTPError.unacceptableStatusCode` for a status outside `2xx`.
+  ///   ``HTTPStatusError``, carrying the status and body, for a status outside `2xx`.
   func validateResponse(_ response: HTTPClientResponse) throws
+
+  /// The most bytes of an error response's body the default ``validateResponse(_:)`` keeps in the
+  /// ``HTTPStatusError`` it throws. A longer body is cut and the error's ``HTTPStatusError/isTruncated``
+  /// is `true`; `0` keeps none. Defaults to ``HTTPStatusError/defaultMaxBodySize``, 64 KiB.
+  ///
+  /// The error keeps up to this much in memory for as long as it lives, so raise it only as far as your
+  /// API's error documents need. A downloaded body that fits is memory-mapped rather than copied where
+  /// possible, but a very large value such as `Int.max` still means a whole error download, however
+  /// big, is kept with the error.
+  ///
+  /// ```swift
+  /// var maxErrorBodySize: Int { 1024 * 1024 }  // an API with large error documents
+  /// ```
+  var maxErrorBodySize: Int { get }
+
+  /// Whether the request may use plain `http` to a host that is not a loopback address. Defaults to `false`.
+  ///
+  /// On Linux and Android, where there is no App Transport Security, ``url`` throws
+  /// `URLError(.appTransportSecurityRequiresSecureConnection)` for such a request, so credentials and
+  /// customer data are not sent in the clear. `localhost`, names under `.localhost`, `127.0.0.0/8` and `::1`
+  /// are always allowed. On Apple platforms App Transport Security decides instead, with any exceptions in
+  /// the app's Info.plist, and this property has no effect.
+  ///
+  /// Allow it only for a development server, such as one on the local network or the Android emulator's
+  /// `10.0.2.2`:
+  ///
+  /// ```swift
+  /// var allowsInsecureHTTP: Bool { environment.host == "10.0.2.2" }
+  /// ```
+  var allowsInsecureHTTP: Bool { get }
 }
 
 /// Default implementation
 public extension HTTPRequestConfigurable {
   /// Accepts only successful (`2xx`) statuses.
   ///
-  /// - Throws: `HTTPError.unacceptableStatusCode` for a status outside `2xx`.
+  /// - Throws: ``HTTPStatusError``, carrying the response and up to ``maxErrorBodySize`` bytes of its
+  ///   body, for a status outside `2xx`.
   func validateResponse(_ response: HTTPClientResponse) throws {
-    try response.validateStatus()
+    try response.validateStatus(maxErrorBodySize: maxErrorBodySize)
+  }
+
+  /// 64 KiB, ``HTTPStatusError/defaultMaxBodySize``.
+  var maxErrorBodySize: Int {
+    HTTPStatusError.defaultMaxBodySize
+  }
+
+  /// `false`: plain `http` is refused on Linux and Android except to a loopback address.
+  var allowsInsecureHTTP: Bool {
+    false
   }
 
   @inlinable
@@ -137,6 +178,8 @@ public extension HTTPRequestConfigurable {
   ///
   /// - Throws: `HTTPError.invalidURL` when the environment has no scheme or no host, when a path segment is
   ///   `.` or `..` (also percent-encoded), or when no URL can be formed.
+  ///   `URLError(.appTransportSecurityRequiresSecureConnection)` on Linux and Android for plain `http` to a
+  ///   host that is not a loopback address, unless ``allowsInsecureHTTP`` is `true`.
   var url: URL {
     get throws {
       var components = environment
@@ -157,6 +200,7 @@ public extension HTTPRequestConfigurable {
       guard let url = components.url, URLEncoding.isRequestable(url) else {
         throw HTTPError.invalidURL
       }
+      try TransportSecurity.check(url, allowsInsecureHTTP: allowsInsecureHTTP)
       return url
     }
   }

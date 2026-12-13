@@ -102,7 +102,9 @@ public protocol HTTPTransportable {
   /// - Parameters:
   ///   - request: The `HTTPRequestConvertible` for which to download.
   ///   - delegate: Task-specific delegate.
-  /// - Returns: Downloaded file URL and response. The file will not be removed automatically.
+  /// - Returns: Downloaded file URL and response. The file will not be removed automatically: move it
+  ///   or delete it when you are done. With an `HTTPSecurityDelegate` whose `maxDownloadSize` is set, a
+  ///   larger download throws `URLError(.dataLengthExceedsMaximum)` and leaves no file.
   func download(for request: some HTTPRequestConvertible, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse
 
   // `URLSession.AsyncBytes` exists only on Apple platforms.
@@ -135,8 +137,8 @@ public protocol HTTPTransportable {
   ///   - delegate: An optional `URLSessionTaskDelegate` that allows customization of the request and response behavior. If not provided, a default delegate will be used.
   /// - Returns: An object of type `Request.ResultType` which is the parsed response from the server.
   /// - Throws: An error if the fetch operation fails, such as network issues or invalid requests; the
-  ///   error from the request's `validateResponse(_:)`, by default `HTTPError.unacceptableStatusCode` for
-  ///   a status outside `2xx`; or the error from its `responseDataTransformer`.
+  ///   error from the request's `validateResponse(_:)`, by default ``HTTPStatusError`` for a status
+  ///   outside `2xx`; or the error from its `responseDataTransformer`.
   ///
   /// - Note: The `HTTPRequestConfigurable` protocol must be implemented by the request object for this method to work correctly.
   /// - Note: The `ResultType` must be defined by the request object and represents the type of the resulting object after parsing.

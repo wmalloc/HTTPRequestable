@@ -5,7 +5,6 @@
 //
 
 #if canImport(Security) && canImport(CryptoKit)
-import CryptoKit
 import Foundation
 @preconcurrency import Security
 
@@ -24,8 +23,12 @@ import Foundation
 /// chain matches a pin. Include a backup pin, for example the key of your next certificate or of an
 /// intermediate CA, so you can rotate certificates without shipping an update first.
 ///
-/// Supported key types are RSA (2048, 3072 and 4096 bits) and EC (P-256, P-384 and P-521). A certificate
-/// with any other key never matches.
+/// Supported key types are RSA of 2048 bits or more and EC on P-256, P-384 and P-521. A certificate with
+/// any other key never matches.
+///
+/// Deprecated: write each pin as an ``HTTPPublicKeyPin`` in an ``HTTPPinningPolicy``, which pins by host
+/// and is passed with ``HTTPSecurityDelegate/init(redirectPolicy:pinningPolicy:maxResponseSize:delegate:reporter:)``.
+@available(*, deprecated, message: "Write pins as HTTPPublicKeyPin values in an HTTPPinningPolicy")
 public struct HTTPPublicKeyPinning: Sendable, Hashable {
   /// The pins, as base64 encoded SHA-256 hashes of `SubjectPublicKeyInfo`.
   public let publicKeyHashes: Set<String>
@@ -59,22 +62,25 @@ public struct HTTPPublicKeyPinning: Sendable, Hashable {
     self.init(publicKeyHashes: hashes + Array(additionalPublicKeyHashes), hosts: hosts, includesSubdomains: includesSubdomains)
   }
 
-  /// Whether the pins apply to connections to `host`.
+  /// Whether the pins apply to connections to `host`. Hosts are compared ignoring case and a trailing
+  /// dot, so `api.example.com.` is `api.example.com`.
   public func applies(toHost host: String) -> Bool {
     guard let hosts else {
       return true
     }
-    let host = host.lowercased()
-    if hosts.contains(host) {
+    let host = HTTPPinningPolicy.normalizedHost(host)
+    let pinned = hosts.map(HTTPPinningPolicy.normalizedHost)
+    if pinned.contains(host) {
       return true
     }
-    return includesSubdomains && hosts.contains { host.hasSuffix("." + $0) }
+    return includesSubdomains && pinned.contains { host.hasSuffix("." + $0) }
   }
 
   /// Validates `trust` with the system, then checks that its chain contains a pinned public key.
   ///
   /// - Throws: `.evaluationFailed` when the system rejects the chain, `.certificateNotFound` when the
   ///   chain is empty, and `.certificatesDoNotMatch` when no public key in it is pinned.
+  @available(*, deprecated, message: "Use HTTPPinningPolicy(pinning).evaluate(_:forHost:), which returns an HTTPTrustResult")
   public func evaluate(_ trust: SecTrust) throws(TrustError) {
     var evaluationError: CFError?
     guard SecTrustEvaluateWithError(trust, &evaluationError) else {
@@ -89,58 +95,17 @@ public struct HTTPPublicKeyPinning: Sendable, Hashable {
   }
 }
 
+@available(*, deprecated, message: "Write pins as HTTPPublicKeyPin values in an HTTPPinningPolicy")
 public extension HTTPPublicKeyPinning {
   /// The pin for `certificate`: the base64 encoded SHA-256 hash of its `SubjectPublicKeyInfo`, or `nil`
   /// when its key type is not supported.
   static func publicKeyHash(for certificate: SecCertificate) -> String? {
-    SecCertificateCopyKey(certificate).flatMap(publicKeyHash(for:))
+    HTTPPublicKeyPin(certificate: certificate)?.base64EncodedHash
   }
 
   /// The pin for `key`, or `nil` when its type is not supported.
   static func publicKeyHash(for key: SecKey) -> String? {
-    guard let attributes = SecKeyCopyAttributes(key) as? [CFString: Any],
-          let keyType = attributes[kSecAttrKeyType] as? String,
-          let keySize = attributes[kSecAttrKeySizeInBits] as? Int,
-          let header = subjectPublicKeyInfoHeader(keyType: keyType, keySize: keySize),
-          let keyData = SecKeyCopyExternalRepresentation(key, nil) as Data?
-    else {
-      return nil
-    }
-    return Data(SHA256.hash(data: header + keyData)).base64EncodedString()
-  }
-
-  /// The DER prefix that turns the key's external representation (PKCS #1 for RSA, X9.63 for EC) into
-  /// a `SubjectPublicKeyInfo`.
-  internal static func subjectPublicKeyInfoHeader(keyType: String, keySize: Int) -> Data? {
-    let family = if keyType == (kSecAttrKeyTypeRSA as String) {
-      "RSA"
-    } else if keyType == (kSecAttrKeyTypeECSECPrimeRandom as String) {
-      "EC"
-    } else {
-      ""
-    }
-    return switch (family, keySize) {
-    case ("RSA", 2048):
-      Data([0x30, 0x82, 0x01, 0x22, 0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01,
-            0x01, 0x05, 0x00, 0x03, 0x82, 0x01, 0x0F, 0x00])
-    case ("RSA", 3072):
-      Data([0x30, 0x82, 0x01, 0xA2, 0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01,
-            0x01, 0x05, 0x00, 0x03, 0x82, 0x01, 0x8F, 0x00])
-    case ("RSA", 4096):
-      Data([0x30, 0x82, 0x02, 0x22, 0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01,
-            0x01, 0x05, 0x00, 0x03, 0x82, 0x02, 0x0F, 0x00])
-    case ("EC", 256):
-      Data([0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x08, 0x2A,
-            0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00])
-    case ("EC", 384):
-      Data([0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x05, 0x2B,
-            0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00])
-    case ("EC", 521):
-      Data([0x30, 0x81, 0x9B, 0x30, 0x10, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x05,
-            0x2B, 0x81, 0x04, 0x00, 0x23, 0x03, 0x81, 0x86, 0x00])
-    default:
-      nil
-    }
+    HTTPPublicKeyPin(publicKey: key)?.base64EncodedHash
   }
 }
 #endif

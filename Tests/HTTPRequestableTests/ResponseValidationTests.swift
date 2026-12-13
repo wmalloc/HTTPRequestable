@@ -73,19 +73,16 @@ private struct CustomValidationRequest: HTTPRequestConfigurable {
   }
 }
 
-/// Expects `body` to throw `HTTPError.unacceptableStatusCode(status)`. `HTTPError` is not `Equatable`,
-/// so the case is matched with a pattern.
-private func expectUnacceptableStatus(_ status: HTTPResponse.Status, sourceLocation: SourceLocation = #_sourceLocation,
-                                      _ body: () async throws -> Void) async {
-  let error = await #expect(throws: HTTPError.self, sourceLocation: sourceLocation) {
+/// Expects `body` to throw an ``HTTPStatusError`` for `status` that carries the response body `data`.
+/// The thrown error also carries the stubbed response's header fields, so only these are compared.
+private func expectStatusError(_ status: HTTPResponse.Status, data: String, sourceLocation: SourceLocation = #_sourceLocation,
+                               _ body: () async throws -> Void) async {
+  let error = await #expect(throws: HTTPStatusError.self, sourceLocation: sourceLocation) {
     try await body()
   }
-  guard case .unacceptableStatusCode(let thrown)? = error else {
-    Issue.record("Expected HTTPError.unacceptableStatusCode(\(status.code)), got \(String(describing: error))",
-                 sourceLocation: sourceLocation)
-    return
-  }
-  #expect(thrown == status, sourceLocation: sourceLocation)
+  #expect(error?.status == status, sourceLocation: sourceLocation)
+  #expect(error?.data == Data(data.utf8), sourceLocation: sourceLocation)
+  #expect(error?.isTruncated == false, sourceLocation: sourceLocation)
 }
 
 struct ResponseValidationTests {
@@ -114,19 +111,19 @@ struct ResponseValidationTests {
   func errorStatusesThrow(status: Int) async throws {
     let decodable = ItemRequest(path: uniquePath())
     try await stub(decodable, status: status, body: #"{"id":1}"#)
-    await expectUnacceptableStatus(HTTPResponse.Status(code: status)) {
+    await expectStatusError(HTTPResponse.Status(code: status), data: #"{"id":1}"#) {
       _ = try await session.object(for: decodable)
     }
 
     let data = Request<Data>(path: uniquePath())
     try await stub(data, status: status, body: "<html>error</html>")
-    await expectUnacceptableStatus(HTTPResponse.Status(code: status)) {
+    await expectStatusError(HTTPResponse.Status(code: status), data: "<html>error</html>") {
       _ = try await session.object(for: data)
     }
 
     let string = StringRequest(path: uniquePath())
     try await stub(string, status: status, body: "error")
-    await expectUnacceptableStatus(HTTPResponse.Status(code: status)) {
+    await expectStatusError(HTTPResponse.Status(code: status), data: "error") {
       _ = try await session.object(for: string)
     }
   }
@@ -156,9 +153,32 @@ struct ResponseValidationTests {
     let request = ItemRequest(path: uniquePath())
     try await stub(request, status: 503, body: #"{"id":1}"#)
     let client = ValidationClient(session: session)
-    await expectUnacceptableStatus(.serviceUnavailable) {
+    await expectStatusError(.serviceUnavailable, data: #"{"id":1}"#) {
       _ = try await client.object(for: request)
     }
+  }
+
+  @Test("The status error reads a downloaded body from its file")
+  func statusErrorReadsDownloadedBody() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try Data("missing".utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let request = HTTPRequest(method: .get, scheme: "https", authority: "api.example.com", path: "/file")
+    let response = HTTPClientResponse(request: request, response: HTTPResponse(status: .notFound), responseFileURL: file)
+
+    let expected = HTTPStatusError(status: .notFound, data: Data("missing".utf8))
+    #expect(response.error == expected)
+    #expect(throws: expected) {
+      try response.validateStatus()
+    }
+  }
+
+  @Test("Only a status outside 2xx is an error")
+  func successHasNoStatusError() {
+    let request = HTTPRequest(method: .get, scheme: "https", authority: "api.example.com", path: "/")
+    #expect(HTTPClientResponse(request: request, response: HTTPResponse(status: .ok), responseData: Data("ok".utf8)).error == nil)
+    #expect(HTTPResponse(status: .noContent).error == nil)
+    #expect(HTTPResponse(status: .notFound).error == HTTPStatusError(status: .notFound))
   }
 
   @Test("A 204 with an empty body succeeds for Void, Data and String results")
