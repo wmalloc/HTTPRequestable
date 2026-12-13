@@ -216,6 +216,62 @@ struct HTTPPinningPolicyTests {
     #expect(result.description.hasPrefix("ec.example: system validation failed (OSStatus \(code))"))
   }
 
+  // MARK: validate(_:forHost:)
+
+  @Test("validate returns the result when the connection may go ahead")
+  func validateAccepts() throws {
+    let policy = HTTPPinningPolicy(["ec.example": [ec]])
+    let result = try policy.validate(anchoredTrust(TestCertificates.ecDER), forHost: "ec.example")
+    #expect(result.outcome == .accepted(matchedPin: ec))
+    try policy.validate(anchoredTrust(TestCertificates.rsaDER), forHost: "unlisted.example")
+  }
+
+  @Test("validate throws the full result when the connection must be refused")
+  func validateRefuses() throws {
+    let policy = HTTPPinningPolicy(["rsa.example": [rsa]], otherHosts: .reject)
+
+    let mismatch = try #require(throws: HTTPTrustError.self) {
+      try policy.validate(anchoredTrust(TestCertificates.ecDER), forHost: "rsa.example")
+    }
+    #expect(mismatch.result.outcome == .noMatchingPin)
+    #expect(mismatch.result.presentedPins == [ec])
+    #expect(mismatch.description == "rsa.example: no matching pin; presented sha256/\(TestCertificates.ecPin)")
+    #expect(mismatch.localizedDescription == mismatch.description)
+
+    let refused = try #require(throws: HTTPTrustError.self) {
+      try policy.validate(anchoredTrust(TestCertificates.ecDER), forHost: "other.example")
+    }
+    #expect(refused.result.outcome == .hostRejected)
+  }
+
+  @Test("validate refuses a chain the system rejects, even with a matching pin")
+  func validateSystemFailure() throws {
+    let certificate = try TestCertificates.certificate(TestCertificates.ecDER)
+    var trust: SecTrust?
+    #expect(SecTrustCreateWithCertificates(certificate, SecPolicyCreateSSL(true, "ec.example" as CFString), &trust) == errSecSuccess)
+    let untrusted = try #require(trust)
+    let error = try #require(throws: HTTPTrustError.self) {
+      try HTTPPinningPolicy(["ec.example": [ec]]).validate(untrusted, forHost: "ec.example")
+    }
+    guard case .systemValidationFailed = error.result.outcome else {
+      Issue.record("Expected systemValidationFailed, got \(error.result.outcome)")
+      return
+    }
+  }
+
+  @Test("validate's error is typed, so a catch gets the result without a cast")
+  func validateTypedThrows() throws {
+    let policy = HTTPPinningPolicy(["rsa.example": [rsa]])
+    let trust = try anchoredTrust(TestCertificates.ecDER)
+    do {
+      try policy.validate(trust, forHost: "rsa.example")
+      Issue.record("Expected the connection to be refused")
+    } catch {
+      // `error` is HTTPTrustError here, not `any Error`.
+      #expect(error.result.host == "rsa.example")
+    }
+  }
+
   // MARK: HTTPSecurityDelegate
 
   private func disposition(of delegate: HTTPSecurityDelegate, host: String) throws -> URLSession.AuthChallengeDisposition? {

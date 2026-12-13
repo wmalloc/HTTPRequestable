@@ -51,9 +51,11 @@ openssl s_client -connect api.example.com:443 -servername api.example.com </dev/
 it passes the limit, and a partial download is deleted, so a server cannot exhaust memory or fill the disk.
 
 Pinning applies only when the session's own delegate does not handle server trust challenges. In your own
-trust handling, `policy.evaluate(trust, forHost: host)` returns an ``HTTPTrustResult``: allow the connection
-only when its `isAccepted` is `true`. Its `outcome` says why a check failed, and its `presentedPins` are the
-keys the server sent, which is what you need when a certificate change breaks pinning.
+trust handling, call `try policy.validate(trust, forHost: host)`: it throws an ``HTTPTrustError`` when the
+connection must be refused, so a forgotten check cannot let one through. The error's `result` is an
+``HTTPTrustResult``, whose `outcome` says why the check failed and whose `presentedPins` are the keys the
+server sent, which is what you need when a certificate change breaks pinning. `policy.evaluate(trust,
+forHost: host)` returns the same result without throwing, for code that logs every check.
 
 To log or report pin failures, give the delegate an ``HTTPTrustReporter``. It hears about every connection the
 policy decides, but can't change the outcome. Ready-made ones log to a `Logger`, pass on only failures, or

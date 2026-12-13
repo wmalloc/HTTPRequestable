@@ -87,7 +87,9 @@ public struct HTTPPinningPolicy: Sendable, Hashable {
   /// chain must then match one of its pins.
   ///
   /// - Important: Allow the connection only when the result's ``HTTPTrustResult/isAccepted`` is `true`.
-  ///   ``HTTPSecurityDelegate`` does this for you; call this yourself only in your own trust handling.
+  ///   ``HTTPSecurityDelegate`` does this for you; call this yourself only in your own trust handling, and
+  ///   prefer ``validate(_:forHost:)``, which throws instead, so a forgotten check cannot let a
+  ///   connection through.
   /// - Parameters:
   ///   - trust: The server's trust, from the challenge's `protectionSpace.serverTrust`.
   ///   - host: The host connected to.
@@ -128,6 +130,35 @@ public struct HTTPPinningPolicy: Sendable, Hashable {
     let rule = rule(forHost: host)
     return HTTPTrustResult(host: Self.normalizedHost(host), rule: rule,
                            outcome: rule == .reject ? .hostRejected : .emptyChain, presentedPins: [])
+  }
+
+  /// Checks `trust` for a connection to `host`, and throws unless the connection may go ahead.
+  ///
+  /// The same check as ``evaluate(_:forHost:)``, for your own trust handling where refusing must not depend
+  /// on remembering to read a result:
+  ///
+  /// ```swift
+  /// do {
+  ///   try policy.validate(trust, forHost: host)
+  ///   completionHandler(.useCredential, URLCredential(trust: trust))
+  /// } catch {
+  ///   logger.error("\(error, privacy: .public)")  // api.example.com: no matching pin; presented sha256/…
+  ///   completionHandler(.cancelAuthenticationChallenge, nil)
+  /// }
+  /// ```
+  ///
+  /// - Parameters:
+  ///   - trust: The server's trust, from the challenge's `protectionSpace.serverTrust`.
+  ///   - host: The host connected to.
+  /// - Returns: The result, whose ``HTTPTrustResult/outcome`` is ``HTTPTrustResult/Outcome/accepted(matchedPin:)``.
+  /// - Throws: ``HTTPTrustError``, carrying the full result, when the connection must be refused.
+  @discardableResult
+  public func validate(_ trust: SecTrust, forHost host: String) throws(HTTPTrustError) -> HTTPTrustResult {
+    let result = evaluate(trust, forHost: host)
+    guard result.isAccepted else {
+      throw HTTPTrustError(result: result)
+    }
+    return result
   }
 
   /// `host` lowercased and without a trailing dot.

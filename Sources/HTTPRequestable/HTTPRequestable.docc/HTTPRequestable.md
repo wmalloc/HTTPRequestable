@@ -70,6 +70,7 @@ the request. It can also pin server keys by host and limit response and download
 - ``HTTPPinningPolicy``
 - ``HTTPPublicKeyPin``
 - ``HTTPTrustResult``
+- ``HTTPTrustError``
 
 ### Reporting trust checks
 

@@ -89,4 +89,29 @@ extension HTTPTrustResult: CustomStringConvertible {
     return "\(host): \(summary); presented \(presentedPins.map(\.description).joined(separator: ", "))"
   }
 }
+/// The error ``HTTPPinningPolicy/validate(_:forHost:)`` throws when a connection must be refused.
+///
+/// Its ``result`` says why, and its description is the result's log line, such as
+/// `api.example.com: no matching pin; presented sha256/…`. It holds no secrets.
+public struct HTTPTrustError: LocalizedError, Hashable, Sendable {
+  /// The refused check: the host, the rule applied, how it ended and the pins presented.
+  public let result: HTTPTrustResult
+
+  /// Creates an error for a refused check.
+  /// - Parameter result: The refused check.
+  public init(result: HTTPTrustResult) {
+    self.result = result
+  }
+
+  public var errorDescription: String? {
+    description
+  }
+}
+
+extension HTTPTrustError: CustomStringConvertible {
+  /// The result's log line, such as `api.example.com: no matching pin; presented sha256/…`.
+  public var description: String {
+    result.description
+  }
+}
 #endif

@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
   - `URLRequest.setHttpShouldUsePipelining(_:)`.
 
 ### Added
+- **HTTPPinningPolicy.validate(_:forHost:)**: Checks a server trust like `evaluate(_:forHost:)`, but throws `HTTPTrustError`, carrying the full `HTTPTrustResult`, when the connection must be refused, so your own trust handling cannot let a connection through by forgetting to read the result. The error's description is the result's log line. `evaluate(_:forHost:)` stays for code that logs every check; ignoring its result is a compiler warning.
 - **download(for:to:replacingExisting:delegate:)**: Downloads a request and moves the file to a destination you choose, so it does not stay in the temporary directory. A status outside `2xx` throws `HTTPStatusError` and writes nothing, an existing file is kept unless `replacingExisting` is `true` (replaced atomically on Apple platforms), and the temporary file is removed whenever the call throws. Works for `URLSession` and for clients, through their interceptors, redirect protection and `maxDownloadSize`.
 - **HTTPError is Hashable**, so tests can expect a specific error, as in `#expect(throws: HTTPError.invalidURL)`.
 
