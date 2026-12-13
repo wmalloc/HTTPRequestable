@@ -10,7 +10,8 @@ import HTTPRequestable
 public final class HackerNews: HTTPTransferable, Sendable {
   public static let shared = HackerNews()
   public let requestModifiers: [any HTTPRequestModifier]
-  public let interceptors: [any HTTPInterceptor] = []
+  /// Logs every response, redacted; see ``ResponseLoggingInterceptor``.
+  public let interceptors: [any HTTPInterceptor] = [ResponseLoggingInterceptor(logsHeaderFields: true)]
 
   public let environment: HTTPEnvironment = .init(authority: "hacker-news.firebaseio.com", path: "/v0")
   public let session: URLSession

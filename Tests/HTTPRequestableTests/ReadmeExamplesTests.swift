@@ -124,6 +124,16 @@ enum ReadmeExamples {
     }
   }
 
+  struct LoggingInterceptor: HTTPInterceptor {
+    func intercept(_ request: HTTPRequest, next: @escaping HTTPInterceptor.NextHandler,
+                   delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
+      print("→ \(request.redactedDescription)\n\(request.headerFields.redactedDescription())")
+      let response = try await next(request, delegate)
+      print("← \(response.redactedDescription)\n\(response.headerFields.redactedDescription())")
+      return response
+    }
+  }
+
   // MARK: Retries
 
   final class RetryingClient: HTTPTransferable, Sendable {
