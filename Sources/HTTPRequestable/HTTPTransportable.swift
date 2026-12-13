@@ -102,7 +102,9 @@ public protocol HTTPTransportable {
   /// - Parameters:
   ///   - request: The `HTTPRequestConvertible` for which to download.
   ///   - delegate: Task-specific delegate.
-  /// - Returns: Downloaded file URL and response. The file will not be removed automatically.
+  /// - Returns: Downloaded file URL and response. The file will not be removed automatically: move it
+  ///   or delete it when you are done. With an `HTTPSecurityDelegate` whose `maxDownloadSize` is set, a
+  ///   larger download throws `URLError(.dataLengthExceedsMaximum)` and leaves no file.
   func download(for request: some HTTPRequestConvertible, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse
 
   // `URLSession.AsyncBytes` exists only on Apple platforms.

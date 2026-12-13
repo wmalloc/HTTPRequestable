@@ -319,14 +319,18 @@ Every request is protected by default:
 - **Redirects**: a redirect to another origin drops the credential fields in `HTTPField.Name.credentialNames`
   (`Authorization`, `Proxy-Authorization`, `User-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key` and
   `DPoP`), and a redirect from `https` to `http` is not followed. See `HTTPRedirectPolicy`.
+- **Plain http**: on Linux and Android, which have no App Transport Security, a request for `http` to a host
+  other than `localhost` or a loopback address throws `URLError(.appTransportSecurityRequiresSecureConnection)`.
+  Return `true` from a request's `allowsInsecureHTTP` for a development server, such as the Android
+  emulator's `10.0.2.2`. On Apple platforms App Transport Security decides.
 - **URLs**: path segments and query values are percent-encoded so they cannot add segments or parameters,
   `.` and `..` segments throw, and a user name or password in the environment is never sent. Use an
   `Authorization` header instead.
 - **Header values**: `KeyedItem`, `Quality` and `HTTPContentType` reject values that would produce invalid
   or injected headers.
 
-On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response sizes. An
-`HTTPPinningPolicy` gives each host its own pins:
+On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response and download
+sizes. An `HTTPPinningPolicy` gives each host its own pins:
 
 ```swift
 let policy = HTTPPinningPolicy([
@@ -355,6 +359,10 @@ of your next certificate, so a certificate change does not lock users out:
 openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null \
   | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64
 ```
+
+`maxResponseSize` limits responses loaded into memory, and `maxDownloadSize` limits files written by
+`download(for:)`: a larger response or download fails with `URLError(.dataLengthExceedsMaximum)` as soon as
+it passes the limit, and a partial download is deleted, so a server cannot exhaust memory or fill the disk.
 
 Pinning applies only when the session's own delegate does not handle server trust challenges. In your own
 trust handling, `policy.evaluate(trust, forHost: host)` returns an `HTTPTrustResult`: allow the connection
@@ -477,7 +485,7 @@ but these need Apple-only Foundation APIs and are not available there:
 
 - `bytes(for:)` (streamed responses)
 - `HTTPSecurityDelegate`, `HTTPPinningPolicy`, `HTTPPublicKeyPin`, `HTTPPublicKeyPinning` and the response
-  size limit
+  and download size limits
 - The `URLRequest` setters `setAttribution(_:)`, `setAllowsConstrainedNetworkAccess(_:)`,
   `setAllowsExpensiveNetworkAccess(_:)` and `setAssumesHTTP3Capable(_:)`
 

@@ -137,6 +137,60 @@ extension URLSession: HTTPTransportable {
     }
     return (data, response)
   }
+
+  /// Streams the response body to a new owner-only file, failing as soon as it exceeds `maxDownloadSize`
+  /// bytes instead of filling the disk. The partial file is deleted on any failure.
+  ///
+  /// - Throws: `URLError(.dataLengthExceedsMaximum)` when the declared or received length is too large.
+  func limitedDownload(for request: HTTPRequest, maxDownloadSize: Int,
+                       delegate: any URLSessionTaskDelegate) async throws -> (URL, HTTPResponse) {
+    guard let urlRequest = URLRequest(httpRequest: request) else {
+      throw HTTPError.cannotCreateURLRequest
+    }
+    let (bytes, urlResponse) = try await bytes(for: urlRequest, delegate: delegate)
+    guard let response = (urlResponse as? HTTPURLResponse)?.httpResponse else {
+      bytes.task.cancel()
+      throw HTTPError.cannotConvertToHTTPResponse
+    }
+    guard urlResponse.expectedContentLength <= Int64(maxDownloadSize) else {
+      bytes.task.cancel()
+      throw URLError(.dataLengthExceedsMaximum)
+    }
+
+    let fileManager = FileManager.default
+    let fileURL: URL
+    do {
+      fileURL = try fileManager.downloadFile()
+    } catch {
+      bytes.task.cancel()
+      throw error
+    }
+    do {
+      let handle = try FileHandle(forWritingTo: fileURL)
+      defer { try? handle.close() }
+      let chunkSize = 64 * 1024
+      var chunk = Data()
+      chunk.reserveCapacity(chunkSize)
+      var written = 0
+      for try await byte in bytes {
+        guard written < maxDownloadSize else {
+          bytes.task.cancel()
+          throw URLError(.dataLengthExceedsMaximum)
+        }
+        chunk.append(byte)
+        written += 1
+        if chunk.count == chunkSize {
+          try handle.write(contentsOf: chunk)
+          chunk.removeAll(keepingCapacity: true)
+        }
+      }
+      try handle.write(contentsOf: chunk)
+      return (fileURL, response)
+    } catch {
+      try? fileManager.removeItem(at: fileURL)
+      throw error
+    }
+  }
   #endif
 
   /// Request data from server
@@ -206,11 +260,26 @@ extension URLSession: HTTPTransportable {
   /// - Parameters:
   ///   - request: The `HTTPRequestConvertible` for which to download.
   ///   - delegate: Task-specific delegate.
-  /// - Returns: Downloaded file URL and response. The file will not be removed automatically.
+  /// - Returns: Downloaded file URL and response. The file will not be removed automatically: move it
+  ///   or delete it when you are done. With an `HTTPSecurityDelegate` whose `maxDownloadSize` is set, a
+  ///   larger download throws `URLError(.dataLengthExceedsMaximum)` and leaves no file.
   public func download(for request: some HTTPRequestConvertible, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
     let updateRequest = try request.httpRequest
-    let (url, response) = try await download(for: updateRequest, delegate: Self.secureTaskDelegate(delegate))
+    let (url, response) = try await secureDownload(for: updateRequest, delegate: Self.secureTaskDelegate(delegate))
     return HTTPClientResponse(request: updateRequest, response: response, responseFileURL: url)
+  }
+
+  /// Downloads `request` to a file, within the download size limit configured on `delegate`, if any.
+  ///
+  /// Without a limit this is a `URLSession` download task. With one, on Apple platforms, the body is
+  /// streamed to a file here instead, because a download task does not report progress to a task delegate.
+  func secureDownload(for request: HTTPRequest, delegate: any URLSessionTaskDelegate) async throws -> (URL, HTTPResponse) {
+    #if canImport(Darwin)
+    if let maxDownloadSize = Self.maxDownloadSize(of: delegate) {
+      return try await limitedDownload(for: request, maxDownloadSize: maxDownloadSize, delegate: delegate)
+    }
+    #endif
+    return try await download(for: request, delegate: delegate)
   }
 
   // `URLSession.AsyncBytes` exists only on Apple platforms.
