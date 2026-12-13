@@ -23,8 +23,8 @@ import Foundation
 /// chain matches a pin. Include a backup pin, for example the key of your next certificate or of an
 /// intermediate CA, so you can rotate certificates without shipping an update first.
 ///
-/// Supported key types are RSA (2048, 3072 and 4096 bits) and EC (P-256, P-384 and P-521). A certificate
-/// with any other key never matches.
+/// Supported key types are RSA of 2048 bits or more and EC on P-256, P-384 and P-521. A certificate with
+/// any other key never matches.
 ///
 /// Deprecated: write each pin as an ``HTTPPublicKeyPin`` in an ``HTTPPinningPolicy``, which pins by host
 /// and is passed with ``HTTPSecurityDelegate/init(redirectPolicy:pinningPolicy:maxResponseSize:delegate:reporter:)``.

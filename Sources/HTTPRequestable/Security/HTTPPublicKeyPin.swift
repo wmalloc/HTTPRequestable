@@ -26,8 +26,8 @@ import Foundation
 ///
 /// A pin is checked when it is created, so a typo fails there instead of silently matching nothing.
 ///
-/// Supported key types are RSA (2048, 3072 and 4096 bits) and EC (P-256, P-384 and P-521). A certificate
-/// with any other key never matches a pin.
+/// Supported key types are RSA of 2048 bits or more and EC on P-256, P-384 and P-521. A certificate with
+/// any other key, including a smaller RSA key, never matches a pin.
 public struct HTTPPublicKeyPin: Hashable, Sendable {
   /// The 32-byte SHA-256 hash of the `SubjectPublicKeyInfo`.
   public let sha256: Data
@@ -57,58 +57,18 @@ public struct HTTPPublicKeyPin: Hashable, Sendable {
     self.init(publicKey: key)
   }
 
-  /// The pin for `publicKey`, or `nil` when its type is not supported.
+  /// The pin for `publicKey`: the SHA-256 of its `SubjectPublicKeyInfo`, or `nil` when its type is not
+  /// supported; see `SecKey.subjectPublicKeyInfo`.
   init?(publicKey: SecKey) {
-    guard let attributes = SecKeyCopyAttributes(publicKey) as? [CFString: Any],
-          let keyType = attributes[kSecAttrKeyType] as? String,
-          let keySize = attributes[kSecAttrKeySizeInBits] as? Int,
-          let header = Self.subjectPublicKeyInfoHeader(keyType: keyType, keySize: keySize),
-          let keyData = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?
-    else {
+    guard let subjectPublicKeyInfo = publicKey.subjectPublicKeyInfo else {
       return nil
     }
-    self.sha256 = Data(SHA256.hash(data: header + keyData))
+    self.sha256 = Data(SHA256.hash(data: subjectPublicKeyInfo))
   }
 
   /// The base64 encoded hash, as `openssl` prints it.
   public var base64EncodedHash: String {
     sha256.base64EncodedString()
-  }
-}
-
-extension HTTPPublicKeyPin {
-  /// The DER prefix that turns the key's external representation (PKCS #1 for RSA, X9.63 for EC) into
-  /// a `SubjectPublicKeyInfo`.
-  static func subjectPublicKeyInfoHeader(keyType: String, keySize: Int) -> Data? {
-    let family = if keyType == (kSecAttrKeyTypeRSA as String) {
-      "RSA"
-    } else if keyType == (kSecAttrKeyTypeECSECPrimeRandom as String) {
-      "EC"
-    } else {
-      ""
-    }
-    return switch (family, keySize) {
-    case ("RSA", 2048):
-      Data([0x30, 0x82, 0x01, 0x22, 0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01,
-            0x01, 0x05, 0x00, 0x03, 0x82, 0x01, 0x0F, 0x00])
-    case ("RSA", 3072):
-      Data([0x30, 0x82, 0x01, 0xA2, 0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01,
-            0x01, 0x05, 0x00, 0x03, 0x82, 0x01, 0x8F, 0x00])
-    case ("RSA", 4096):
-      Data([0x30, 0x82, 0x02, 0x22, 0x30, 0x0D, 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01,
-            0x01, 0x05, 0x00, 0x03, 0x82, 0x02, 0x0F, 0x00])
-    case ("EC", 256):
-      Data([0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x08, 0x2A,
-            0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00])
-    case ("EC", 384):
-      Data([0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x05, 0x2B,
-            0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00])
-    case ("EC", 521):
-      Data([0x30, 0x81, 0x9B, 0x30, 0x10, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x05,
-            0x2B, 0x81, 0x04, 0x00, 0x23, 0x03, 0x81, 0x86, 0x00])
-    default:
-      nil
-    }
   }
 }
 
