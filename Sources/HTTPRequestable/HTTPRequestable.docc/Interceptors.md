@@ -32,37 +32,65 @@ struct RequestIDInterceptor: HTTPInterceptor {
   carried, such as `Authorization`, are removed, and moving an `https` request to `http` fails.
 - Interceptors do not run for `bytes(for:)`, which streams the response; request modifiers do.
 
-### Refreshing tokens
+### Refreshing credentials
 
-``HTTPAuthenticationInterceptor`` adds an access token to requests for your API and refreshes it when the
-server rejects it. Give it an ``HTTPTokenProvider`` that reads the current token and fetches a new one:
+``HTTPAuthenticationInterceptor`` adds credentials to requests for your API and refreshes them when the
+server rejects them. Give it an ``HTTPCredentialProvider``, which returns the fields to send and updates
+them after a rejection. A bearer token is one field:
 
 ```swift
-actor SessionTokens: HTTPTokenProvider {
-  func currentToken() async throws -> String {
-    try keychain.accessToken()                       // throw when signed out
+actor SessionCredentials: HTTPCredentialProvider {
+  func headerFields(for request: HTTPRequest) async throws -> HTTPFields {
+    [.authorization: "Bearer \(try keychain.accessToken())"]   // throw when signed out
   }
 
-  func refreshToken() async throws -> String {
+  func refresh(after response: HTTPClientResponse) async throws {
     let tokens = try await authClient.object(for: RefreshRequest(refreshToken: keychain.refreshToken()))
     try keychain.store(tokens)
-    return tokens.accessToken
   }
 }
 
 let interceptors: [any HTTPInterceptor] = [
-  HTTPAuthenticationInterceptor(tokenProvider: SessionTokens(), allowedHosts: ["api.example.com"])
+  HTTPAuthenticationInterceptor(credentialProvider: SessionCredentials(), allowedHosts: ["api.example.com"])
 ]
 ```
 
-- The token is sent as `Authorization: Bearer <token>` only to `allowedHosts`, over `https` or over plain
-  `http` to a loopback address. There is no default for `allowedHosts`, so the token never reaches a host
-  you didn't list. `headerField` and `fieldValue` change how it is sent, for example as a raw `X-API-Key`.
-- On a `401`, the token is refreshed and the request sent once more with the new one. A second `401` is
-  returned as it is, so a rejected token never loops; `refreshStatuses` changes which statuses refresh.
-- Requests rejected at the same time share one refresh, and `refreshToken()` never runs twice at once.
+Return several fields when your server needs them, such as a `Cookie` alongside `Authorization`. Each field
+replaces any field of the same name on the request. `headerFields(for:)` is called before every attempt,
+so a per-request value is made fresh each time. A DPoP proof (RFC 9449), for example, covers the request's
+method and URL, and `refresh(after:)` can store the nonce from a `use_dpop_nonce` challenge instead of
+fetching a new token:
+
+```swift
+actor DPoPCredentials: HTTPCredentialProvider {
+  private var nonce: String?
+
+  func headerFields(for request: HTTPRequest) async throws -> HTTPFields {
+    let token = try keychain.accessToken()
+    let proof = try signer.proof(method: request.method, url: request.url, accessToken: token, nonce: nonce)
+    return [.authorization: "DPoP \(token)", .dpop: proof]
+  }
+
+  func refresh(after response: HTTPClientResponse) async throws {
+    if let nonce = response.headerFields[HTTPField.Name("DPoP-Nonce")!],
+       response.headerFields[.wwwAuthenticate]?.contains("use_dpop_nonce") == true {
+      self.nonce = nonce                                  // retry with the server's nonce
+    } else {
+      try await refreshAccessToken()                      // the token itself expired
+    }
+  }
+}
+```
+
+- Credentials are sent only to `allowedHosts`, over `https` or over plain `http` to a loopback address.
+  There is no default for `allowedHosts`, so they never reach a host you didn't list.
+- On a `401`, the provider refreshes and the request is sent once more with new fields. A second `401` is
+  returned as it is, so rejected credentials never loop; `refreshStatuses` changes which statuses refresh.
+- Requests rejected at the same time share one refresh, and `refresh(after:)` never runs twice at once.
 - When the refresh throws, for example because the user must sign in again, every waiting request fails
-  with that error, and the next request asks for `currentToken()` again.
+  with that error.
+- `Cookie` and `DPoP` are credential fields, so `redactedDescription()` hides them in logs and a redirect
+  to another origin removes them.
 
 Put it first in `interceptors`, so a retried request also goes through the interceptors after it.
 
