@@ -1,0 +1,252 @@
+//
+//  HTTPPinningPolicyTests.swift
+//
+//  Created by Waqar Malik on 12/12/26.
+//
+
+#if canImport(ObjectiveC) && canImport(Security) && canImport(CryptoKit)
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+@testable import HTTPRequestable
+import Security
+import Testing
+
+struct HTTPPublicKeyPinTests {
+  @Test("A pin is parsed from a base64 SHA-256 hash, with or without a sha256/ prefix", arguments: [
+    TestCertificates.ecPin,
+    "sha256/\(TestCertificates.ecPin)",
+    "SHA256/\(TestCertificates.ecPin)",
+    "  \(TestCertificates.ecPin)\n"
+  ])
+  func parses(_ value: String) throws {
+    let pin = try #require(HTTPPublicKeyPin(value))
+    #expect(pin.sha256.count == 32)
+    #expect(pin.base64EncodedHash == TestCertificates.ecPin)
+    #expect(pin.description == "sha256/\(TestCertificates.ecPin)")
+  }
+
+  @Test("Anything that isn't a 32-byte base64 hash is rejected", arguments: [
+    "", "not base64!", "sha256/", TestCertificates.ecPin.dropLast(4) + "",
+    Data(repeating: 1, count: 31).base64EncodedString(), Data(repeating: 1, count: 33).base64EncodedString(),
+    "backup"
+  ])
+  func rejects(_ value: String) {
+    #expect(HTTPPublicKeyPin(value) == nil)
+  }
+
+  @Test("Pins are equal however they were written")
+  func equality() {
+    #expect(HTTPPublicKeyPin(TestCertificates.ecPin) == HTTPPublicKeyPin("sha256/\(TestCertificates.ecPin)"))
+    #expect(HTTPPublicKeyPin(TestCertificates.ecPin) != HTTPPublicKeyPin(TestCertificates.rsaPin))
+  }
+
+  @Test("A pin can be made from a certificate or a key, matching openssl")
+  func fromCertificate() throws {
+    let ec = try TestCertificates.certificate(TestCertificates.ecDER)
+    let rsa = try TestCertificates.certificate(TestCertificates.rsaDER)
+    #expect(HTTPPublicKeyPin(certificate: ec)?.base64EncodedHash == TestCertificates.ecPin)
+    #expect(HTTPPublicKeyPin(certificate: rsa)?.base64EncodedHash == TestCertificates.rsaPin)
+    let key = try #require(SecCertificateCopyKey(ec))
+    #expect(HTTPPublicKeyPin(publicKey: key) == HTTPPublicKeyPin(certificate: ec))
+  }
+
+  @Test("A string literal makes a pin")
+  func literal() {
+    let pin: HTTPPublicKeyPin = "LxpGyHQz+lJx1MwgSvOeNq/n1gW/kPEqMibyLAvUOiM="
+    #expect(pin.base64EncodedHash == TestCertificates.ecPin)
+  }
+}
+
+struct HTTPPinningPolicyTests {
+  private let ec = HTTPPublicKeyPin(TestCertificates.ecPin)!
+  private let rsa = HTTPPublicKeyPin(TestCertificates.rsaPin)!
+
+  // MARK: Rules
+
+  @Test("Exact hosts match ignoring case and a trailing dot, but not their subdomains")
+  func exactHosts() {
+    let policy = HTTPPinningPolicy(["API.Example.com.": [ec]])
+    #expect(policy.hostPins == ["api.example.com": [ec]])
+    for host in ["api.example.com", "API.EXAMPLE.COM", "api.example.com."] {
+      #expect(policy.rule(forHost: host) == .pinned([ec]))
+    }
+    #expect(policy.rule(forHost: "www.api.example.com") == .systemValidation)
+    #expect(policy.rule(forHost: "example.com") == .systemValidation)
+  }
+
+  @Test("Domains cover themselves and their subdomains, not look-alikes")
+  func domains() {
+    let policy = HTTPPinningPolicy([:], includingSubdomainsOf: ["example.com": [ec]])
+    #expect(policy.rule(forHost: "example.com") == .pinned([ec]))
+    #expect(policy.rule(forHost: "a.b.example.com.") == .pinned([ec]))
+    #expect(policy.rule(forHost: "badexample.com") == .systemValidation)
+    #expect(policy.rule(forHost: "example.com.evil.net") == .systemValidation)
+  }
+
+  @Test("The most specific entry wins: exact host, then the longest domain")
+  func precedence() {
+    let other = HTTPPublicKeyPin(Data(repeating: 7, count: 32).base64EncodedString())!
+    let policy = HTTPPinningPolicy(["login.cdn.example.com": [other]],
+                                   includingSubdomainsOf: ["example.com": [ec], "cdn.example.com": [rsa]])
+    #expect(policy.rule(forHost: "login.cdn.example.com") == .pinned([other]))
+    #expect(policy.rule(forHost: "img.cdn.example.com") == .pinned([rsa]))
+    #expect(policy.rule(forHost: "api.example.com") == .pinned([ec]))
+  }
+
+  @Test("Unlisted hosts follow otherHosts", arguments: [
+    HTTPPinningPolicy.Rule.systemValidation, .reject, .pinned([HTTPPublicKeyPin(TestCertificates.rsaPin)!])
+  ])
+  func otherHosts(_ rule: HTTPPinningPolicy.Rule) {
+    let policy = HTTPPinningPolicy(["api.example.com": [ec]], otherHosts: rule)
+    #expect(policy.rule(forHost: "elsewhere.example.org") == rule)
+    #expect(policy.rule(forHost: "api.example.com") == .pinned([ec]))
+  }
+
+  @Test("Hosts that are the same after normalizing have their pins combined")
+  func duplicateHosts() {
+    let policy = HTTPPinningPolicy(["api.example.com": [ec], "API.example.com.": [rsa]])
+    #expect(policy.rule(forHost: "api.example.com") == .pinned([ec, rsa]))
+  }
+
+  // MARK: From HTTPPublicKeyPinning
+
+  @Test("HTTPPublicKeyPinning becomes the equivalent policy")
+  func fromPublicKeyPinning() {
+    let everyHost = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin]))
+    #expect(everyHost.rule(forHost: "anything.example") == .pinned([ec]))
+
+    let exact = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["Example.com"]))
+    #expect(exact.rule(forHost: "example.com.") == .pinned([ec]))
+    #expect(exact.rule(forHost: "api.example.com") == .systemValidation)
+
+    let subdomains = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["example.com"],
+                                                            includesSubdomains: true))
+    #expect(subdomains.rule(forHost: "api.example.com") == .pinned([ec]))
+  }
+
+  @Test("Invalid hashes are left out, so a host with none refuses every connection")
+  func invalidHashes() {
+    let mixed = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin, "backup"], hosts: ["a.example"]))
+    #expect(mixed.rule(forHost: "a.example") == .pinned([ec]))
+    let none = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: ["backup"], hosts: ["a.example"]))
+    #expect(none.rule(forHost: "a.example") == .pinned([]))
+  }
+
+  @Test("HTTPPublicKeyPinning ignores a trailing dot too")
+  func legacyTrailingDot() {
+    let pins = HTTPPublicKeyPinning(publicKeyHashes: [], hosts: ["api.example.com."])
+    #expect(pins.applies(toHost: "api.example.com."))
+    #expect(pins.applies(toHost: "API.example.com"))
+    let subdomains = HTTPPublicKeyPinning(publicKeyHashes: [], hosts: ["example.com"], includesSubdomains: true)
+    #expect(subdomains.applies(toHost: "api.example.com."))
+  }
+
+  // MARK: Evaluation
+
+  /// A trust for `der` that the system accepts, because the certificate is its own anchor.
+  private func anchoredTrust(_ der: String) throws -> SecTrust {
+    let certificate = try TestCertificates.certificate(der)
+    var trust: SecTrust?
+    #expect(SecTrustCreateWithCertificates(certificate, SecPolicyCreateBasicX509(), &trust) == errSecSuccess)
+    let anchored = try #require(trust)
+    #expect(SecTrustSetAnchorCertificates(anchored, [certificate] as CFArray) == errSecSuccess)
+    #expect(SecTrustSetAnchorCertificatesOnly(anchored, true) == errSecSuccess)
+    return anchored
+  }
+
+  @Test("A host's pins accept a chain with a pinned key and refuse one without")
+  func evaluatesPins() throws {
+    let policy = HTTPPinningPolicy(["ec.example": [ec], "rsa.example": [rsa], "none.example": []])
+    try policy.evaluate(anchoredTrust(TestCertificates.ecDER), forHost: "ec.example")
+    try policy.evaluate(anchoredTrust(TestCertificates.rsaDER), forHost: "rsa.example.")
+    #expect(throws: TrustError.certificatesDoNotMatch) {
+      try policy.evaluate(anchoredTrust(TestCertificates.ecDER), forHost: "rsa.example")
+    }
+    #expect(throws: TrustError.certificatesDoNotMatch) {
+      try policy.evaluate(anchoredTrust(TestCertificates.ecDER), forHost: "none.example")
+    }
+  }
+
+  @Test("Unpinned hosts get the system's validation, or are refused")
+  func evaluatesOtherHosts() throws {
+    try HTTPPinningPolicy(["ec.example": [ec]]).evaluate(anchoredTrust(TestCertificates.rsaDER), forHost: "other.example")
+    #expect(throws: TrustError.certificatesDoNotMatch) {
+      try HTTPPinningPolicy(["ec.example": [ec]], otherHosts: .reject)
+        .evaluate(anchoredTrust(TestCertificates.ecDER), forHost: "other.example")
+    }
+  }
+
+  @Test("A pinned key does not rescue a chain the system rejects")
+  func systemValidationFirst() throws {
+    let certificate = try TestCertificates.certificate(TestCertificates.ecDER)
+    var trust: SecTrust?
+    #expect(SecTrustCreateWithCertificates(certificate, SecPolicyCreateSSL(true, "ec.example" as CFString), &trust) == errSecSuccess)
+    let untrusted = try #require(trust)
+    #expect(throws: TrustError.evaluationFailed) {
+      try HTTPPinningPolicy(["ec.example": [ec]]).evaluate(untrusted, forHost: "ec.example")
+    }
+  }
+
+  // MARK: HTTPSecurityDelegate
+
+  private func disposition(of delegate: HTTPSecurityDelegate, host: String) throws -> URLSession.AuthChallengeDisposition? {
+    let space = URLProtectionSpace(host: host, port: 443, protocol: "https", realm: nil,
+                                   authenticationMethod: NSURLAuthenticationMethodServerTrust)
+    let challenge = URLAuthenticationChallenge(protectionSpace: space, proposedCredential: nil, previousFailureCount: 0,
+                                               failureResponse: nil, error: nil, sender: ChallengeSender())
+    let task = try URLSession.shared.dataTask(with: #require(URL(string: "https://\(host)")))
+    defer { task.cancel() }
+    let result = Box<URLSession.AuthChallengeDisposition?>(nil)
+    delegate.urlSession(URLSession.shared, task: task, didReceive: challenge) { disposition, _ in result.value = disposition }
+    return result.value
+  }
+
+  @Test("The delegate decides pinned and refused hosts itself, and forwards the rest")
+  func delegateUsesPolicy() throws {
+    let custom = RecordingDelegate()
+    let policy = HTTPPinningPolicy(["api.example.com": [ec]], includingSubdomainsOf: ["blocked.example": []])
+    let delegate = HTTPSecurityDelegate(pinningPolicy: policy, delegate: custom)
+    #expect(delegate.pinningPolicy == policy)
+    #expect(delegate.pinning == nil)
+
+    // A synthetic challenge carries no serverTrust, so a pinned host is cancelled.
+    #expect(try disposition(of: delegate, host: "api.example.com.") == .cancelAuthenticationChallenge)
+    #expect(try disposition(of: delegate, host: "x.blocked.example") == .cancelAuthenticationChallenge)
+    #expect(custom.challengeCount == 0)
+
+    #expect(try disposition(of: delegate, host: "other.example.org") == .rejectProtectionSpace)
+    #expect(custom.challengeCount == 1)
+  }
+
+  @Test("otherHosts: .reject refuses unlisted hosts without asking the wrapped delegate")
+  func delegateRejectsOtherHosts() throws {
+    let custom = RecordingDelegate()
+    let delegate = HTTPSecurityDelegate(pinningPolicy: HTTPPinningPolicy(["api.example.com": [ec]], otherHosts: .reject),
+                                        delegate: custom)
+    #expect(try disposition(of: delegate, host: "other.example.org") == .cancelAuthenticationChallenge)
+    #expect(custom.challengeCount == 0)
+  }
+
+  @Test("pinning: still works, as the equivalent policy, including a trailing-dot host")
+  func delegateLegacyPinning() throws {
+    let pins = HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["api.example.com"])
+    let custom = RecordingDelegate()
+    let delegate = HTTPSecurityDelegate(pinning: pins, delegate: custom)
+    #expect(delegate.pinning == pins)
+    #expect(delegate.pinningPolicy == HTTPPinningPolicy(pins))
+    #expect(try disposition(of: delegate, host: "api.example.com.") == .cancelAuthenticationChallenge)
+    #expect(custom.challengeCount == 0)
+  }
+
+  @Test("An interceptor's delegate keeps the caller's pinning policy")
+  func chainedDelegateKeepsPolicy() {
+    let policy = HTTPPinningPolicy(["api.example.com": [ec]], otherHosts: .reject)
+    let caller = HTTPSecurityDelegate(pinningPolicy: policy, maxResponseSize: 100)
+    let chained = URLSession.chainedTaskDelegate(RecordingDelegate(), caller: caller) as? HTTPSecurityDelegate
+    #expect(chained?.pinningPolicy == policy)
+    #expect(chained?.maxResponseSize == 100)
+  }
+}
+#endif

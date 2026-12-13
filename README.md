@@ -325,15 +325,31 @@ Every request is protected by default:
 - **Header values**: `KeyedItem`, `Quality` and `HTTPContentType` reject values that would produce invalid
   or injected headers.
 
-On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response sizes:
+On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response sizes. An
+`HTTPPinningPolicy` gives each host its own pins:
 
 ```swift
-let pins = HTTPPublicKeyPinning(publicKeyHashes: ["<primary pin>", "<backup pin>"], hosts: ["api.example.com"])
-let delegate = HTTPSecurityDelegate(pinning: pins, maxResponseSize: 5_000_000)
+let policy = HTTPPinningPolicy([
+  "api.example.com": [
+    "LxpGyHQz+lJx1MwgSvOeNq/n1gW/kPEqMibyLAvUOiM=",  // current key
+    "uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="   // backup key
+  ]
+], includingSubdomainsOf: [
+  "cdn.example.net": ["sha256/uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="]
+])
+let delegate = HTTPSecurityDelegate(pinningPolicy: policy, maxResponseSize: 5_000_000)
 let articles = try await client.object(for: ArticlesRequest(environment: client.environment), delegate: delegate)
 ```
 
-A pin is the base64 SHA-256 of a certificate's public key. Always include a backup pin, such as the key of
+The most specific entry for a host applies: an exact host, then the longest domain it is under. Hosts
+are compared ignoring case and a trailing dot. Hosts not listed get the system's usual validation; pass
+`otherHosts: .reject` when the app must only connect to pinned hosts.
+
+A pin is an `HTTPPublicKeyPin`: the base64 SHA-256 of a certificate's public key, with or without a
+`sha256/` prefix. A string literal that isn't a valid pin traps, so a typo is caught the first time the
+code runs; use `HTTPPublicKeyPin(_:)`, which returns `nil`, for pins read from configuration, or
+`HTTPPublicKeyPin(certificate:)` for a bundled certificate. `HTTPSecurityDelegate(pinning:)` with an
+`HTTPPublicKeyPinning` still works, as a one-entry policy. Always include a backup pin, such as the key of
 your next certificate, so a certificate change does not lock users out:
 
 ```sh
@@ -444,7 +460,8 @@ Everything works on Apple platforms. On Linux and Android the package builds and
 but these need Apple-only Foundation APIs and are not available there:
 
 - `bytes(for:)` (streamed responses)
-- `HTTPSecurityDelegate`, `HTTPPublicKeyPinning` and the response size limit
+- `HTTPSecurityDelegate`, `HTTPPinningPolicy`, `HTTPPublicKeyPin`, `HTTPPublicKeyPinning` and the response
+  size limit
 - The `URLRequest` setters `setAttribution(_:)`, `setAllowsConstrainedNetworkAccess(_:)`,
   `setAllowsExpensiveNetworkAccess(_:)` and `setAssumesHTTP3Capable(_:)`
 

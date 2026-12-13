@@ -21,8 +21,8 @@ import FoundationNetworking
 /// pin keys or limit response size, pass an instance configured for that:
 ///
 /// ```swift
-/// let pins = HTTPPublicKeyPinning(publicKeyHashes: ["base64…", "backup-base64…"], hosts: ["api.example.com"])
-/// let delegate = HTTPSecurityDelegate(pinning: pins, maxResponseSize: 10_000_000, delegate: progressDelegate)
+/// let policy = HTTPPinningPolicy(["api.example.com": ["<primary pin>", "<backup pin>"]])
+/// let delegate = HTTPSecurityDelegate(pinningPolicy: policy, maxResponseSize: 10_000_000, delegate: progressDelegate)
 /// let response = try await session.performRequest(request, delegate: delegate)
 /// ```
 ///
@@ -37,8 +37,12 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   /// redirects as `URLSession` proposes them.
   public let redirectPolicy: HTTPRedirectPolicy?
 
-  /// The pins checked for server trust challenges, or `nil` to use system validation only.
+  /// The pins this delegate was created with by ``init(redirectPolicy:pinning:maxResponseSize:delegate:)``,
+  /// or `nil`. Challenges are checked against ``pinningPolicy``, which holds the same pins.
   public let pinning: HTTPPublicKeyPinning?
+
+  /// The pins checked for server trust challenges, by host, or `nil` to use system validation only.
+  public let pinningPolicy: HTTPPinningPolicy?
 
   /// The largest response body, in bytes, accepted by `performRequest`, or `nil` for no limit. A larger
   /// response fails with `URLError(.dataLengthExceedsMaximum)` and is not read further.
@@ -55,10 +59,28 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   ///   - pinning: Pins for server trust challenges. Defaults to `nil`.
   ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
   ///   - delegate: Receives all other callbacks. Defaults to `nil`.
-  public init(redirectPolicy: HTTPRedirectPolicy? = .default, pinning: HTTPPublicKeyPinning? = nil,
-              maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
+  public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, pinning: HTTPPublicKeyPinning? = nil,
+                          maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
+    self.init(redirectPolicy: redirectPolicy, pinning: pinning, pinningPolicy: pinning.map(HTTPPinningPolicy.init),
+              maxResponseSize: maxResponseSize, delegate: delegate)
+  }
+
+  /// - Parameters:
+  ///   - redirectPolicy: Applied to redirects. Defaults to ``HTTPRedirectPolicy/default``.
+  ///   - pinningPolicy: Pins by host for server trust challenges.
+  ///   - maxResponseSize: Largest accepted response body in bytes. Defaults to `nil`.
+  ///   - delegate: Receives all other callbacks. Defaults to `nil`.
+  public convenience init(redirectPolicy: HTTPRedirectPolicy? = .default, pinningPolicy: HTTPPinningPolicy,
+                          maxResponseSize: Int? = nil, delegate: (any URLSessionTaskDelegate)? = nil) {
+    self.init(redirectPolicy: redirectPolicy, pinning: nil, pinningPolicy: pinningPolicy,
+              maxResponseSize: maxResponseSize, delegate: delegate)
+  }
+
+  init(redirectPolicy: HTTPRedirectPolicy?, pinning: HTTPPublicKeyPinning?, pinningPolicy: HTTPPinningPolicy?,
+       maxResponseSize: Int?, delegate: (any URLSessionTaskDelegate)?) {
     self.redirectPolicy = redirectPolicy
     self.pinning = pinning
+    self.pinningPolicy = pinningPolicy
     self.maxResponseSize = maxResponseSize.map { Swift.max($0, 0) }
     self.delegate = delegate
   }
@@ -94,14 +116,14 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
   private func handle(_ challenge: URLAuthenticationChallenge, session: URLSession, task: URLSessionTask?,
                       completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
     let protectionSpace = challenge.protectionSpace
-    if protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let pinning,
-       pinning.applies(toHost: protectionSpace.host) {
+    if protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let pinningPolicy,
+       pinningPolicy.rule(forHost: protectionSpace.host) != .systemValidation {
       guard let trust = protectionSpace.serverTrust else {
         completionHandler(.cancelAuthenticationChallenge, nil)
         return
       }
       do {
-        try pinning.evaluate(trust)
+        try pinningPolicy.evaluate(trust, forHost: protectionSpace.host)
         completionHandler(.useCredential, URLCredential(trust: trust))
       } catch {
         completionHandler(.cancelAuthenticationChallenge, nil)
@@ -177,17 +199,20 @@ extension URLSession {
     }
     let redirectPolicy: HTTPRedirectPolicy?
     let pinning: HTTPPublicKeyPinning?
+    let pinningPolicy: HTTPPinningPolicy?
     let callerLimit: Int?
     switch secured {
     case let security as HTTPSecurityDelegate:
-      (redirectPolicy, pinning, callerLimit) = (security.redirectPolicy, security.pinning, security.maxResponseSize)
+      (redirectPolicy, pinning, pinningPolicy, callerLimit) = (security.redirectPolicy, security.pinning,
+                                                               security.pinningPolicy, security.maxResponseSize)
     case let policy as HTTPRedirectPolicy:
-      (redirectPolicy, pinning, callerLimit) = (policy, nil, nil)
+      (redirectPolicy, pinning, pinningPolicy, callerLimit) = (policy, nil, nil, nil)
     default:
-      (redirectPolicy, pinning, callerLimit) = (.default, nil, nil)
+      (redirectPolicy, pinning, pinningPolicy, callerLimit) = (.default, nil, nil, nil)
     }
     let limits = [callerLimit, maxResponseSize(of: forwarded)].compactMap(\.self)
-    return HTTPSecurityDelegate(redirectPolicy: redirectPolicy, pinning: pinning, maxResponseSize: limits.min(), delegate: forwarded)
+    return HTTPSecurityDelegate(redirectPolicy: redirectPolicy, pinning: pinning, pinningPolicy: pinningPolicy,
+                                maxResponseSize: limits.min(), delegate: forwarded)
   }
 
   /// The redirect policy configured on `delegate`, or ``HTTPRedirectPolicy/default`` when it has none.

@@ -59,16 +59,18 @@ public struct HTTPPublicKeyPinning: Sendable, Hashable {
     self.init(publicKeyHashes: hashes + Array(additionalPublicKeyHashes), hosts: hosts, includesSubdomains: includesSubdomains)
   }
 
-  /// Whether the pins apply to connections to `host`.
+  /// Whether the pins apply to connections to `host`. Hosts are compared ignoring case and a trailing
+  /// dot, so `api.example.com.` is `api.example.com`.
   public func applies(toHost host: String) -> Bool {
     guard let hosts else {
       return true
     }
-    let host = host.lowercased()
-    if hosts.contains(host) {
+    let host = HTTPPinningPolicy.normalizedHost(host)
+    let pinned = hosts.map(HTTPPinningPolicy.normalizedHost)
+    if pinned.contains(host) {
       return true
     }
-    return includesSubdomains && hosts.contains { host.hasSuffix("." + $0) }
+    return includesSubdomains && pinned.contains { host.hasSuffix("." + $0) }
   }
 
   /// Validates `trust` with the system, then checks that its chain contains a pinned public key.
