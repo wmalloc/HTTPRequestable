@@ -15,6 +15,29 @@ Every request is protected by default:
 - **Header values**: ``KeyedItem``, ``Quality`` and ``HTTPContentType`` reject values that would produce invalid
   or injected headers.
 
+## Choosing a session
+
+The session you give a client decides what is kept between requests. `URLSessionConfiguration.default`
+caches responses on disk and shares the app's cookies. Start from `.ephemeral`, which keeps nothing on disk,
+and call `hardened()` on it:
+
+```swift
+let session = URLSession(configuration: .ephemeral.hardened())
+```
+
+`hardened()` returns a copy that sends and stores no cookies, caches no responses, and on Apple platforms
+refuses connections older than TLS 1.3. If your API uses cookie sessions, or a server you must reach only
+supports TLS 1.2, change that setting on the copy:
+
+```swift
+let configuration = URLSessionConfiguration.ephemeral.hardened()
+configuration.tlsMinimumSupportedProtocolVersion = .TLSv12   // a server without TLS 1.3
+```
+
+On Linux and Android, Foundation has no setting for the TLS version, so the system's minimum applies there.
+
+## Pinning and size limits
+
 On Apple platforms, pass an ``HTTPSecurityDelegate`` to pin server keys or limit response and download
 sizes. An ``HTTPPinningPolicy`` gives each host its own pins:
 
