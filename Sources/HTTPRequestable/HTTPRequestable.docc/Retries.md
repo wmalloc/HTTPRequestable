@@ -1,5 +1,3 @@
-[HTTPRequestable](../README.md) › Retries
-
 # Retries
 
 Give a client a `retryPolicy` to retry transient failures:

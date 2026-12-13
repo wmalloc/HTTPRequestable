@@ -19,7 +19,7 @@ public extension HTTPTransportable {
   /// let response = try await client.download(for: reportRequest, to: documents.appendingPathComponent("report.pdf"))
   /// ```
   ///
-  /// The download goes through ``download(for:delegate:)``, so interceptors, redirect protection and an
+  /// The download goes through ``HTTPTransportable/download(for:delegate:)``, so interceptors, redirect protection and an
   /// `HTTPSecurityDelegate`'s `maxDownloadSize` apply. Then:
   ///
   /// - A status outside `2xx` throws ``HTTPStatusError``, carrying the start of the body, and nothing is
@@ -36,7 +36,7 @@ public extension HTTPTransportable {
   ///   - replacingExisting: Whether to replace a file already at `destination`. Defaults to `false`.
   ///   - delegate: Task-specific delegate. Defaults to `nil`.
   /// - Returns: The response, with ``HTTPClientResponse/responseFileURL`` set to `destination`.
-  /// - Throws: Any error from ``download(for:delegate:)``; ``HTTPStatusError`` for a status outside `2xx`;
+  /// - Throws: Any error from ``HTTPTransportable/download(for:delegate:)``; ``HTTPStatusError`` for a status outside `2xx`;
   ///   `CocoaError(.fileWriteFileExists)` when a file exists and `replacingExisting` is `false`; or the
   ///   error from moving the file.
   func download(for request: some HTTPRequestConvertible, to destination: URL, replacingExisting: Bool = false,

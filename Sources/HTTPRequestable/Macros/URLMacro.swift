@@ -24,7 +24,7 @@ import FoundationNetworking
 /// - it is not already a valid URL. Characters such as spaces must be percent-encoded (`%20`), because
 ///   Foundation versions differ in how they repair them;
 /// - it has no scheme or no host;
-/// - it contains a user name or password. Requests never send them (see ``HTTPRequestConfigurable/url``),
+/// - it contains a user name or password. Requests never send them (see ``URLConvertible/url``),
 ///   and a secret written in source code ends up in the app binary. Use an `Authorization` header.
 ///
 /// - Parameter string: The URL, as a string literal.

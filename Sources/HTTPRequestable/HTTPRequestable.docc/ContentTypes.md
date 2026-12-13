@@ -1,8 +1,6 @@
-[HTTPRequestable](../README.md) › Content types
-
 # Content types
 
-`HTTPContentType` parses and checks media types:
+``HTTPContentType`` parses and checks media types:
 
 ```swift
 let contentType = HTTPContentType(rawValue: "application/json; charset=utf-8")  // nil if invalid

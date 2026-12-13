@@ -1,7 +1,7 @@
 ![](https://img.shields.io/github/v/tag/wmalloc/HTTPRequestable?label=Version&sort=semver)
 [![CI](https://github.com/wmalloc/HTTPRequestable/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wmalloc/HTTPRequestable/actions/workflows/ci.yml)
 [![Swift](https://img.shields.io/badge/Swift-6.3-orange?style=flat-square)](https://swift.org)
-[![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20iOS%20%7C%20tvOS%20%7C%20watchOS%20%7C%20visionOS%20%7C%20Linux%20%7C%20Android-yellowgreen?style=flat-square)](Documentation/Platforms.md)
+[![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20iOS%20%7C%20tvOS%20%7C%20watchOS%20%7C%20visionOS%20%7C%20Linux%20%7C%20Android-yellowgreen?style=flat-square)](Sources/HTTPRequestable/HTTPRequestable.docc/Platforms.md)
 [![Swift Package Manager](https://img.shields.io/badge/Swift_Package_Manager-compatible-orange?style=flat-square)](https://swift.org/package-manager)
 ![License](https://img.shields.io/badge/License-MIT-blue.svg?style=flat)
 
@@ -25,7 +25,7 @@ cannot change the request, and optionally pins server keys and limits response s
 ## Requirements
 
 - Swift 6.3 or later
-- iOS 18, tvOS 18, macOS 15, watchOS 11, Mac Catalyst 18, visionOS 2, Linux or Android (see [Platforms](Documentation/Platforms.md))
+- iOS 18, tvOS 18, macOS 15, watchOS 11, Mac Catalyst 18, visionOS 2, Linux or Android (see [Platforms](Sources/HTTPRequestable/HTTPRequestable.docc/Platforms.md))
 
 ## Installation
 
@@ -42,7 +42,7 @@ targets: [
 ]
 ```
 
-`MockURLProtocol` is only needed by tests; see [Testing](Documentation/Testing.md).
+`MockURLProtocol` is only needed by tests; see [Testing](Sources/HTTPRequestable/HTTPRequestable.docc/Testing.md).
 
 ## Quick start
 
@@ -90,19 +90,23 @@ decodes the JSON body into `[Article]`.
 
 ## Documentation
 
-- [Defining requests](Documentation/DefiningRequests.md): endpoints as value types, paths, query items and bodies
-- [Responses and errors](Documentation/ResponsesAndErrors.md): validation, `HTTPStatusError` and error bodies
-- [Request modifiers and interceptors](Documentation/Interceptors.md): shared headers, interceptors, and
+Browse the documentation, with every type and guide, on the
+[Swift Package Index](https://swiftpackageindex.com/wmalloc/HTTPRequestable/documentation/httprequestable),
+or build it in Xcode with **Product › Build Documentation**. The guides are also readable here:
+
+- [Defining requests](Sources/HTTPRequestable/HTTPRequestable.docc/DefiningRequests.md): endpoints as value types, paths, query items and bodies
+- [Responses and errors](Sources/HTTPRequestable/HTTPRequestable.docc/ResponsesAndErrors.md): validation, `HTTPStatusError` and error bodies
+- [Request modifiers and interceptors](Sources/HTTPRequestable/HTTPRequestable.docc/Interceptors.md): shared headers, interceptors, and
   logging without credentials
-- [Retries](Documentation/Retries.md): retry policies and `Retry-After`
-- [Security](Documentation/Security.md): redirects, plain `http`, public key pinning and size limits
-- [Uploads](Documentation/Uploads.md): multipart forms
-- [Downloads](Documentation/Downloads.md): downloading to a file, and where it ends up
-- [Content types](Documentation/ContentTypes.md): `HTTPContentType` and checking responses
-- [Macros](Documentation/Macros.md): `@Endpoint`, `#URL` and `#HTTPFieldName`
-- [Testing with MockURLProtocol](Documentation/Testing.md): tests that never reach the network
-- [Platforms](Documentation/Platforms.md): Apple platforms, Linux and Android
-- [Upgrading](Documentation/Upgrading.md): moving to 2.0.0, 1.1.0 and 1.0.0
+- [Retries](Sources/HTTPRequestable/HTTPRequestable.docc/Retries.md): retry policies and `Retry-After`
+- [Security](Sources/HTTPRequestable/HTTPRequestable.docc/SecuringRequests.md): redirects, plain `http`, public key pinning and size limits
+- [Uploads](Sources/HTTPRequestable/HTTPRequestable.docc/Uploads.md): multipart forms
+- [Downloads](Sources/HTTPRequestable/HTTPRequestable.docc/Downloads.md): downloading to a file, and where it ends up
+- [Content types](Sources/HTTPRequestable/HTTPRequestable.docc/ContentTypes.md): `HTTPContentType` and checking responses
+- [Macros](Sources/HTTPRequestable/HTTPRequestable.docc/Macros.md): `@Endpoint`, `#URL` and `#HTTPFieldName`
+- [Testing with MockURLProtocol](Sources/HTTPRequestable/HTTPRequestable.docc/Testing.md): tests that never reach the network
+- [Platforms](Sources/HTTPRequestable/HTTPRequestable.docc/Platforms.md): Apple platforms, Linux and Android
+- [Upgrading](Sources/HTTPRequestable/HTTPRequestable.docc/Upgrading.md): moving to 2.0.0, 1.1.0 and 1.0.0
 
 ## Running the tests
 

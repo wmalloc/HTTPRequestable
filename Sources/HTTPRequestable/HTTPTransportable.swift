@@ -24,6 +24,7 @@ public protocol HTTPTransportable {
   ///   - request: The `HTTPRequest` to send. This includes the URL, method, headers, etc.
   ///   - body: Optional raw HTTP body data that will be attached to the request.
   ///     If `nil`, no body is added.
+  ///   - retryPolicy: Retries for transient failures and retryable statuses, or `nil` for no retries.
   ///   - delegate: An optional object conforming to `URLSessionTaskDelegate`.
   ///     It is used for task‑level callbacks such as authentication challenges or progress updates.
   /// - Returns: A value of type `HTTPClientResponse`, which encapsulates the status code,
@@ -44,6 +45,7 @@ public protocol HTTPTransportable {
   ///
   /// - Parameters:
   ///   - request: The `HTTPRequestConfigurable` object representing the HTTP request. This protocol defines properties necessary to create an URLRequest.
+  ///   - retryPolicy: Retries for transient failures and retryable statuses, or `nil` for no retries.
   ///   - delegate: An optional `URLSessionTaskDelegate` that allows customization of the request and response behavior. If not provided, a default delegate will be used.
   /// - Returns: An `HTTPClientResponse` object containing the data received from the server in response to the request.
   /// - Throws: An error of type `Error` if the fetch operation fails, such as network issues or invalid requests.

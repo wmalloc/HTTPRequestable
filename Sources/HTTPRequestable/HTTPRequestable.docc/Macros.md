@@ -1,9 +1,7 @@
-[HTTPRequestable](../README.md) › Macros
-
 # Macros
 
 ## @Endpoint
-Adds a request's members; see [Defining requests](DefiningRequests.md).
+Adds a request's members; see <doc:DefiningRequests>.
 
 ## #URL
 Creates a `URL` from a string literal that is checked when you build, so it needs no `!` or `try`:

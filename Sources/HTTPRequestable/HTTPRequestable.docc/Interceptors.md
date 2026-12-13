@@ -1,13 +1,11 @@
-[HTTPRequestable](../README.md) › Request modifiers and interceptors
-
 # Request modifiers and interceptors
 
 ## Request modifiers
 
-Modifiers change every request a client sends, before it goes out. `HTTPRequestHeadersModifier` adds
+Modifiers change every request a client sends, before it goes out. ``HTTPRequestHeadersModifier`` adds
 header fields; `defaultHeaderModifier` adds `Accept-Encoding`, `Accept-Language` and `User-Agent`.
 Restrict credentials to the hosts that need them with `allowedHosts`, as in the
-[quick start](../README.md#quick-start). For anything else, conform to `HTTPRequestModifier`.
+[quick start](https://github.com/wmalloc/HTTPRequestable#quick-start). For anything else, conform to ``HTTPRequestModifier``.
 
 ## Interceptors
 

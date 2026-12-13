@@ -48,7 +48,7 @@ public extension HTTPField {
   }
 
   /// Convenience method to create an `Authorization` header field with a bearer token.
-  /// - Parameter token: A string representing the bearer token.
+  /// - Parameter bearerToken: A string representing the bearer token.
   /// - Returns: An `HTTPField` instance with name `Authorization` and the value set as `Bearer {token}`.
   static func authorization(bearerToken: String) -> Self {
     authorization("Bearer \(bearerToken)")

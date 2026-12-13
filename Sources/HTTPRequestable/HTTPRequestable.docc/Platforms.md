@@ -1,12 +1,10 @@
-[HTTPRequestable](../README.md) › Platforms
-
 # Platforms
 
 Everything works on Apple platforms. On Linux and Android the package builds and its tests pass in CI,
 but these need Apple-only Foundation APIs and are not available there:
 
 - `bytes(for:)` (streamed responses)
-- `HTTPSecurityDelegate`, `HTTPPinningPolicy`, `HTTPPublicKeyPin`, `HTTPTrustReporter` and the response and
+- ``HTTPSecurityDelegate``, ``HTTPPinningPolicy``, ``HTTPPublicKeyPin``, ``HTTPTrustReporter`` and the response and
   download size limits
 - The `URLRequest` setters `setAttribution(_:)`, `setAllowsConstrainedNetworkAccess(_:)`,
   `setAllowsExpensiveNetworkAccess(_:)` and `setAssumesHTTP3Capable(_:)`

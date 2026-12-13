@@ -128,7 +128,7 @@ public extension HTTPEnvironment {
 
   /// Convenience wrapper that accepts a dictionary of `String:Any` pairs.
   ///
-  /// Values are converted to strings via ``String(describing:)``.
+  /// Values are converted to strings via `String(describing:)`.
   ///
   /// - Parameter queryItems: Dictionary of key‑value pairs.
   /// - Returns: A copy of the current environment with the query items updated.
@@ -154,7 +154,7 @@ public extension HTTPEnvironment {
 
   /// Convenience wrapper that accepts a dictionary of `String:String` pairs.
   ///
-  /// The dictionary is converted to an array of ``URLQueryItem`` and appended.
+  /// The dictionary is converted to an array of `URLQueryItem` and appended.
   ///
   /// - Parameter parameters: Dictionary of key‑value pairs to append.
   /// - Returns: A copy of the current environment with the query items appended.
@@ -166,7 +166,7 @@ public extension HTTPEnvironment {
 
   /// Convenience wrapper that accepts a dictionary of `String:Any` pairs.
   ///
-  /// Values are stringified via ``String(describing:)`` before appending.
+  /// Values are stringified via `String(describing:)` before appending.
   ///
   /// - Parameter parameters: Dictionary of key‑value pairs to append.
   /// - Returns: A copy of the current environment with the query items appended.
@@ -252,7 +252,7 @@ public extension HTTPEnvironment {
   ///
   /// If *percentEncodedQueryItems* is empty, the property will be set to `nil`.
   ///
-  /// - Parameter percentEncodedQueryItems: Array of ``URLQueryItem``.
+  /// - Parameter percentEncodedQueryItems: Array of `URLQueryItem`.
   /// - Returns: A copy of the current environment with the query items updated.
   @discardableResult
   func setPercentEncodedQueryItems(_ percentEncodedQueryItems: [URLQueryItem]) -> Self {
@@ -265,7 +265,7 @@ public extension HTTPEnvironment {
   ///
   /// Existing items are preserved; if no items exist, the new ones become the sole query.
   ///
-  /// - Parameter percentEncodedQueryItems: Array of ``URLQueryItem`` to append.
+  /// - Parameter percentEncodedQueryItems: Array of `URLQueryItem` to append.
   /// - Returns: A copy of the current environment with the query items appended.
   @discardableResult
   func appendPercentEncodedQueryItems(_ percentEncodedQueryItems: [URLQueryItem]) -> Self {

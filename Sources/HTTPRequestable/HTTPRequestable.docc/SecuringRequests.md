@@ -1,12 +1,10 @@
-[HTTPRequestable](../README.md) › Security
-
 # Security
 
 Every request is protected by default:
 
 - **Redirects**: a redirect to another origin drops the credential fields in `HTTPField.Name.credentialNames`
   (`Authorization`, `Proxy-Authorization`, `User-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key` and
-  `DPoP`), and a redirect from `https` to `http` is not followed. See `HTTPRedirectPolicy`.
+  `DPoP`), and a redirect from `https` to `http` is not followed. See ``HTTPRedirectPolicy``.
 - **Plain http**: a request for `http` to a host other than `localhost` or a loopback address throws
   `URLError(.appTransportSecurityRequiresSecureConnection)` on every platform. Return `true` from a request's
   `allowsInsecureHTTP` for a development server, such as the Android emulator's `10.0.2.2`; on Apple
@@ -14,11 +12,11 @@ Every request is protected by default:
 - **URLs**: path segments and query values are percent-encoded so they cannot add segments or parameters,
   `.` and `..` segments throw, and a user name or password in the environment is never sent. Use an
   `Authorization` header instead.
-- **Header values**: `KeyedItem`, `Quality` and `HTTPContentType` reject values that would produce invalid
+- **Header values**: ``KeyedItem``, ``Quality`` and ``HTTPContentType`` reject values that would produce invalid
   or injected headers.
 
-On Apple platforms, pass an `HTTPSecurityDelegate` to pin server keys or limit response and download
-sizes. An `HTTPPinningPolicy` gives each host its own pins:
+On Apple platforms, pass an ``HTTPSecurityDelegate`` to pin server keys or limit response and download
+sizes. An ``HTTPPinningPolicy`` gives each host its own pins:
 
 ```swift
 let policy = HTTPPinningPolicy([
@@ -37,7 +35,7 @@ The most specific entry for a host applies: an exact host, then the longest doma
 are compared ignoring case and a trailing dot. Hosts not listed get the system's usual validation; pass
 `otherHosts: .reject` when the app must only connect to pinned hosts.
 
-A pin is an `HTTPPublicKeyPin`: the base64 SHA-256 of a certificate's public key, with or without a
+A pin is an ``HTTPPublicKeyPin``: the base64 SHA-256 of a certificate's public key, with or without a
 `sha256/` prefix. A string literal that isn't a valid pin traps, so a typo is caught the first time the
 code runs; use `HTTPPublicKeyPin(_:)`, which returns `nil`, for pins read from configuration. Pins are
 always written as hashes, so the app ships no certificates. Always include a backup pin, such as the key
@@ -53,11 +51,11 @@ openssl s_client -connect api.example.com:443 -servername api.example.com </dev/
 it passes the limit, and a partial download is deleted, so a server cannot exhaust memory or fill the disk.
 
 Pinning applies only when the session's own delegate does not handle server trust challenges. In your own
-trust handling, `policy.evaluate(trust, forHost: host)` returns an `HTTPTrustResult`: allow the connection
+trust handling, `policy.evaluate(trust, forHost: host)` returns an ``HTTPTrustResult``: allow the connection
 only when its `isAccepted` is `true`. Its `outcome` says why a check failed, and its `presentedPins` are the
 keys the server sent, which is what you need when a certificate change breaks pinning.
 
-To log or report pin failures, give the delegate an `HTTPTrustReporter`. It hears about every connection the
+To log or report pin failures, give the delegate an ``HTTPTrustReporter``. It hears about every connection the
 policy decides, but can't change the outcome. Ready-made ones log to a `Logger`, pass on only failures, or
 combine others:
 

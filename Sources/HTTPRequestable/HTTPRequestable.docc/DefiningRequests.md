@@ -1,8 +1,6 @@
-[HTTPRequestable](../README.md) › Defining requests
-
 # Defining requests
 
-A request conforms to `HTTPRequestConfigurable`. It declares its `ResultType` and `environment`, and
+A request conforms to ``HTTPRequestConfigurable``. It declares its `ResultType` and `environment`, and
 `queryItems` and `headerFields`, which `@Endpoint` adds for you; everything else has a default:
 
 | Member | Default | Purpose |

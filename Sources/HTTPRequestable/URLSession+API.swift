@@ -196,6 +196,7 @@ extension URLSession: HTTPTransportable {
   /// Request data from server
   /// - Parameters:
   ///   - request:  Request where to get the data from
+  ///   - retryPolicy: Retries for transient failures and retryable statuses, or `nil` for no retries.
   ///   - delegate: Delegate to handle the request
   /// - Returns: Data, and HTTPResponse
   public func performRequest(_ request: some HTTPRequestConfigurable, retryPolicy: RetryPolicy? = nil, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {

@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [2.0.0]
 
 ### Removed
-- **Breaking — deprecated APIs**: everything deprecated in 1.0.0 and 1.1.0 is removed. See [Upgrading to 2.0.0](Documentation/Upgrading.md#upgrading-to-200).
+- **Breaking — deprecated APIs**: everything deprecated in 1.0.0 and 1.1.0 is removed. See [Upgrading to 2.0.0](Sources/HTTPRequestable/HTTPRequestable.docc/Upgrading.md#upgrading-to-200).
   - `HTTPError.unacceptableStatusCode`: catch `HTTPStatusError` instead.
   - `HTTPPublicKeyPinning`, `HTTPSecurityDelegate(pinning:)` and `HTTPSecurityDelegate.pinning`: use `HTTPPinningPolicy` with `HTTPSecurityDelegate(pinningPolicy:)`.
   - `TrustError`, `HTTPServerTrustEvaluating` (including its `accept(challenge:certificates:)`, which accepted any server trust) and `HTTPPublicKeyPinning.evaluate(_:)`: use `HTTPPinningPolicy.evaluate(_:forHost:)`, which returns an `HTTPTrustResult`.
@@ -21,7 +21,7 @@ All notable changes to this project will be documented in this file.
 - **Breaking — requests are Sendable**: `HTTPRequestConfigurable` now inherits `Sendable`, and `Transformer` is `@Sendable`, so a request can be built in one task and sent from another, such as a task group or an actor, without concurrency warnings in Swift 6. A request type must store only `Sendable` values, and its `responseDataTransformer` may capture only `Sendable` values. Results do not have to be `Sendable`; `APIRequest`'s JSON initializer requires `ResultType: SendableMetatype`, which every concrete type satisfies.
 - **Breaking — plain http is refused on every platform**: A request's `url` throws `URLError(.appTransportSecurityRequiresSecureConnection)` for `http` to a host other than `localhost`, a name under `.localhost`, `127.0.0.0/8` or `::1` on Apple platforms too, where 1.1.0 left it to App Transport Security, whose exceptions apply app-wide. Return `true` from `allowsInsecureHTTP` for a development server; App Transport Security still applies as well.
 - **HTTPSecurityDelegate** has one initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`, with every parameter optional, replacing the separate initializers with and without `pinningPolicy`. Existing calls keep compiling.
-- **Documentation**: The README keeps the introduction, installation and quick start, and links to guides in the new `Documentation` folder: defining requests, responses and errors, request modifiers and interceptors, retries, security, uploads, content types, macros, testing, platforms and upgrading.
+- **Documentation**: The guides moved from the README into a DocC catalog, `Sources/HTTPRequestable/HTTPRequestable.docc`, with a landing page grouping every public type. They are readable on GitHub and build into browsable documentation in Xcode; a `.spi.yml` lets the Swift Package Index host it. The README keeps the introduction, installation and quick start, and links to each guide.
 
 ## [1.1.0]
 

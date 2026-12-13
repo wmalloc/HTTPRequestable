@@ -14,7 +14,7 @@ import Testing
 import FoundationNetworking
 #endif
 
-// The examples from README.md and the Documentation folder, compiled and run so the documentation cannot
+// The examples from README.md and the DocC guides, compiled and run so the documentation cannot
 // fall out of date. Keep each type here identical to its documented version; they are inside
 // `ReadmeExamples` only so their names cannot clash with other tests.
 
@@ -201,7 +201,7 @@ struct ReadmeExamplesTests {
     }, forIdentifier: url)
   }
 
-  /// The example in Documentation/Testing.md, as written there.
+  /// The example in the Testing guide (HTTPRequestable.docc/Testing.md), as written there.
   @Test("The testing example loads articles")
   func loadsArticles() async throws {
     let configuration = URLSessionConfiguration.ephemeral

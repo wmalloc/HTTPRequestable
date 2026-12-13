@@ -58,7 +58,7 @@ public protocol HTTPRequestConfigurable: URLConvertible, URLRequestConvertible, 
   /// var pathComponents: [String] { ["files", fileName] }  // "a/b.txt" → /files/a%2Fb.txt
   /// ```
   ///
-  /// - Note: A segment of `.` or `..` makes ``url`` throw, because servers resolve them and the request
+  /// - Note: A segment of `.` or `..` makes ``URLConvertible/url`` throw, because servers resolve them and the request
   ///   could reach a different path.
   var pathComponents: [String] { get }
 
@@ -117,7 +117,7 @@ public protocol HTTPRequestConfigurable: URLConvertible, URLRequestConvertible, 
 
   /// Whether the request may use plain `http` to a host that is not a loopback address. Defaults to `false`.
   ///
-  /// When it is `false`, ``url`` throws `URLError(.appTransportSecurityRequiresSecureConnection)` for such a
+  /// When it is `false`, ``URLConvertible/url`` throws `URLError(.appTransportSecurityRequiresSecureConnection)` for such a
   /// request on every platform, so credentials and customer data are not sent in the clear. `localhost`,
   /// names under `.localhost`, `127.0.0.0/8` and `::1` are always allowed. On Apple platforms App Transport
   /// Security also applies, so a request that allows plain `http` needs an exception in the app's

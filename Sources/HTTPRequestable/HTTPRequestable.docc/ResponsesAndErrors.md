@@ -1,8 +1,6 @@
-[HTTPRequestable](../README.md) › Responses and errors
-
 # Responses and errors
 
-`object(for:)` throws `HTTPStatusError` for any status outside `2xx`, so an error page is never decoded
+`object(for:)` throws ``HTTPStatusError`` for any status outside `2xx`, so an error page is never decoded
 as a result. The error carries the `response`, so its `status` and header fields such as `Retry-After`,
 and up to 64 KiB of the body as `data` (set a request's `maxErrorBodySize` to keep more or less);
 `decode(_:)` decodes that body. Error pages aren't always JSON: check `contentType` first, and read an
@@ -45,5 +43,5 @@ struct ProfileRequest: HTTPRequestConfigurable {
 ```
 
 For the raw response, without validation or decoding, use `performRequest(_:)`. It returns an
-`HTTPClientResponse` with the `request` that was sent, the `response` (status and headers) and the
+``HTTPClientResponse`` with the `request` that was sent, the `response` (status and headers) and the
 `responseData`.

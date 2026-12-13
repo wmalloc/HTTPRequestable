@@ -1,5 +1,3 @@
-[HTTPRequestable](../README.md) › Uploads
-
 # Uploads
 
 Build a multipart form and upload it:

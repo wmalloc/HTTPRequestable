@@ -1,5 +1,3 @@
-[HTTPRequestable](../README.md) › Testing with MockURLProtocol
-
 # Testing with MockURLProtocol
 
 `MockURLProtocol` answers requests from handlers you register, so tests never reach the network. Give
