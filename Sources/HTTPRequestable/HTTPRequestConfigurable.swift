@@ -117,11 +117,11 @@ public protocol HTTPRequestConfigurable: URLConvertible, URLRequestConvertible, 
 
   /// Whether the request may use plain `http` to a host that is not a loopback address. Defaults to `false`.
   ///
-  /// On Linux and Android, where there is no App Transport Security, ``url`` throws
-  /// `URLError(.appTransportSecurityRequiresSecureConnection)` for such a request, so credentials and
-  /// customer data are not sent in the clear. `localhost`, names under `.localhost`, `127.0.0.0/8` and `::1`
-  /// are always allowed. On Apple platforms App Transport Security decides instead, with any exceptions in
-  /// the app's Info.plist, and this property has no effect.
+  /// When it is `false`, ``url`` throws `URLError(.appTransportSecurityRequiresSecureConnection)` for such a
+  /// request on every platform, so credentials and customer data are not sent in the clear. `localhost`,
+  /// names under `.localhost`, `127.0.0.0/8` and `::1` are always allowed. On Apple platforms App Transport
+  /// Security also applies, so a request that allows plain `http` needs an exception in the app's
+  /// Info.plist as well.
   ///
   /// Allow it only for a development server, such as one on the local network or the Android emulator's
   /// `10.0.2.2`:
@@ -147,7 +147,7 @@ public extension HTTPRequestConfigurable {
     HTTPStatusError.defaultMaxBodySize
   }
 
-  /// `false`: plain `http` is refused on Linux and Android except to a loopback address.
+  /// `false`: plain `http` is refused except to a loopback address.
   var allowsInsecureHTTP: Bool {
     false
   }
@@ -183,8 +183,8 @@ public extension HTTPRequestConfigurable {
   ///
   /// - Throws: `HTTPError.invalidURL` when the environment has no scheme or no host, when a path segment is
   ///   `.` or `..` (also percent-encoded), or when no URL can be formed.
-  ///   `URLError(.appTransportSecurityRequiresSecureConnection)` on Linux and Android for plain `http` to a
-  ///   host that is not a loopback address, unless ``allowsInsecureHTTP`` is `true`.
+  ///   `URLError(.appTransportSecurityRequiresSecureConnection)` for plain `http` to a host that is not a
+  ///   loopback address, unless ``allowsInsecureHTTP`` is `true`.
   var url: URL {
     get throws {
       var components = environment

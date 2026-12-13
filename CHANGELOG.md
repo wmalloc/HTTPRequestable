@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - **Breaking — requests are Sendable**: `HTTPRequestConfigurable` now inherits `Sendable`, and `Transformer` is `@Sendable`, so a request can be built in one task and sent from another, such as a task group or an actor, without concurrency warnings in Swift 6. A request type must store only `Sendable` values, and its `responseDataTransformer` may capture only `Sendable` values. Results do not have to be `Sendable`; `APIRequest`'s JSON initializer requires `ResultType: SendableMetatype`, which every concrete type satisfies.
+- **Breaking — plain http is refused on every platform**: A request's `url` throws `URLError(.appTransportSecurityRequiresSecureConnection)` for `http` to a host other than `localhost`, a name under `.localhost`, `127.0.0.0/8` or `::1` on Apple platforms too, where 1.1.0 left it to App Transport Security, whose exceptions apply app-wide. Return `true` from `allowsInsecureHTTP` for a development server; App Transport Security still applies as well.
 - **HTTPSecurityDelegate** has one initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`, with every parameter optional, replacing the separate initializers with and without `pinningPolicy`. Existing calls keep compiling.
 
 ## [1.1.0]

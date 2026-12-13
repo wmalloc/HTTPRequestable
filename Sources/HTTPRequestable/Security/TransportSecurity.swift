@@ -9,25 +9,16 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Refuses plain `http` where App Transport Security does not, so credentials are not sent in the clear.
+/// Refuses plain `http` on every platform, so credentials are not sent in the clear. On Apple platforms
+/// this applies before App Transport Security, whose exceptions are app-wide and easily left on.
 enum TransportSecurity {
-  /// Whether the library refuses plain `http` itself: on Linux and Android. On Apple platforms App
-  /// Transport Security decides, with any exceptions the app declares in its Info.plist.
-  static var enforcesSecureHTTP: Bool {
-    #if canImport(Darwin)
-    false
-    #else
-    true
-    #endif
-  }
-
-  /// Throws when `url` is plain `http` to a host that is not a loopback address, the policy is enforced,
-  /// and the request does not allow it.
+  /// Throws when `url` is plain `http` to a host that is not a loopback address and the request does not
+  /// allow it.
   ///
   /// - Throws: `URLError(.appTransportSecurityRequiresSecureConnection)`, the error App Transport Security
   ///   gives on Apple platforms.
-  static func check(_ url: URL, allowsInsecureHTTP: Bool, enforced: Bool = enforcesSecureHTTP) throws {
-    guard enforced, !allowsInsecureHTTP, url.scheme?.lowercased() == "http", !isLoopback(host: url.host) else {
+  static func check(_ url: URL, allowsInsecureHTTP: Bool) throws {
+    guard !allowsInsecureHTTP, url.scheme?.lowercased() == "http", !isLoopback(host: url.host) else {
       return
     }
     throw URLError(.appTransportSecurityRequiresSecureConnection)

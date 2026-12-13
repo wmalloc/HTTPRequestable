@@ -70,9 +70,9 @@ struct RequestTests {
 
   @Test("A non default environment is honoured")
   func customEnvironment() throws {
-    let staging = HTTPEnvironment(authority: "example.com", scheme: "http", path: "/v1")
+    let staging = HTTPEnvironment(authority: "staging.example.com", path: "/v1")
     let request = try StoryListRequest(staging, storyType: "beststories")
     let url = try request.url
-    #expect(url.absoluteString == "http://example.com/v1/beststories.json?print=pretty")
+    #expect(url.absoluteString == "https://staging.example.com/v1/beststories.json?print=pretty")
   }
 }

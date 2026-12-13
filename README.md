@@ -320,10 +320,10 @@ Every request is protected by default:
 - **Redirects**: a redirect to another origin drops the credential fields in `HTTPField.Name.credentialNames`
   (`Authorization`, `Proxy-Authorization`, `User-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key` and
   `DPoP`), and a redirect from `https` to `http` is not followed. See `HTTPRedirectPolicy`.
-- **Plain http**: on Linux and Android, which have no App Transport Security, a request for `http` to a host
-  other than `localhost` or a loopback address throws `URLError(.appTransportSecurityRequiresSecureConnection)`.
-  Return `true` from a request's `allowsInsecureHTTP` for a development server, such as the Android
-  emulator's `10.0.2.2`. On Apple platforms App Transport Security decides.
+- **Plain http**: a request for `http` to a host other than `localhost` or a loopback address throws
+  `URLError(.appTransportSecurityRequiresSecureConnection)` on every platform. Return `true` from a request's
+  `allowsInsecureHTTP` for a development server, such as the Android emulator's `10.0.2.2`; on Apple
+  platforms it also needs an App Transport Security exception.
 - **URLs**: path segments and query values are percent-encoded so they cannot add segments or parameters,
   `.` and `..` segments throw, and a user name or password in the environment is never sent. Use an
   `Authorization` header instead.
@@ -526,6 +526,9 @@ each one names the replacement. Then:
 - **`URLRequest.setHttpShouldUsePipelining(_:)` is removed**, as Foundation deprecates
   `httpShouldUsePipelining`.
 
+- **Plain `http` is refused on Apple platforms too.** A request for `http` to a host other than `localhost`
+  or a loopback address throws `URLError(.appTransportSecurityRequiresSecureConnection)`, even when App
+  Transport Security allows it. Return `true` from `allowsInsecureHTTP` on requests to a development server.
 - **Requests are `Sendable`.** `HTTPRequestConfigurable` inherits `Sendable` and `Transformer` is `@Sendable`,
   so requests can cross into task groups and actors. A request type that stores a non-`Sendable` value, or
   whose `responseDataTransformer` captures one, no longer compiles: store `Sendable` values, such as a

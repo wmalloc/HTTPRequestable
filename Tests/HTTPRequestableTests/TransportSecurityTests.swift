@@ -24,10 +24,10 @@ struct TransportSecurityTests {
     try #require(URL(string: string))
   }
 
-  private func isRefused(_ string: String, allowsInsecureHTTP: Bool = false, enforced: Bool = true) throws -> Bool {
+  private func isRefused(_ string: String, allowsInsecureHTTP: Bool = false) throws -> Bool {
     let url = try url(string)
     do {
-      try TransportSecurity.check(url, allowsInsecureHTTP: allowsInsecureHTTP, enforced: enforced)
+      try TransportSecurity.check(url, allowsInsecureHTTP: allowsInsecureHTTP)
       return false
     } catch let error as URLError {
       #expect(error.code == .appTransportSecurityRequiresSecureConnection)
@@ -52,30 +52,16 @@ struct TransportSecurityTests {
     #expect(try !isRefused(string))
   }
 
-  @Test("A request that allows insecure http, or a platform with App Transport Security, is not refused")
-  func optOutAndUnenforced() throws {
+  @Test("A request that allows insecure http is not refused")
+  func optOut() throws {
     #expect(try !isRefused("http://api.example.com/", allowsInsecureHTTP: true))
-    #expect(try !isRefused("http://api.example.com/", enforced: false))
-  }
-
-  @Test("The library refuses plain http itself only where App Transport Security is missing")
-  func enforcedOnlyWithoutATS() {
-    #if canImport(Darwin)
-    #expect(!TransportSecurity.enforcesSecureHTTP)
-    #else
-    #expect(TransportSecurity.enforcesSecureHTTP)
-    #endif
   }
 
   @Test("A request's url applies the check, and allowsInsecureHTTP opts out")
   func requestURL() throws {
     let plain = PlainRequest(environment: HTTPEnvironment(authority: "api.example.com", scheme: "http"))
-    if TransportSecurity.enforcesSecureHTTP {
-      #expect(throws: URLError(.appTransportSecurityRequiresSecureConnection)) {
-        _ = try plain.url
-      }
-    } else {
-      #expect(try plain.url.absoluteString == "http://api.example.com")
+    #expect(throws: URLError(.appTransportSecurityRequiresSecureConnection)) {
+      _ = try plain.url
     }
 
     var allowed = plain
