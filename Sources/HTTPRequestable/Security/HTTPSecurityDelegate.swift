@@ -65,6 +65,11 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
 
   // MARK: Redirects
 
+  /// Applies ``redirectPolicy`` to the redirect, then lets the wrapped delegate decide. A request the
+  /// wrapped delegate answers with is checked against the policy again, so it can block a redirect or
+  /// change the request but cannot add credentials back for another origin, leave the allowed hosts, or
+  /// move from `https` to `http`.
+
   public func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                          newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
     let originalURL = task.currentRequest?.url ?? task.originalRequest?.url
@@ -72,8 +77,16 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
       completionHandler(nil)
       return
     }
+    // The wrapped delegate may answer with a request of its own. Check that one too, so a delegate cannot
+    // put credentials back on a cross-origin redirect or move it from https to http.
+    let redirectPolicy = redirectPolicy
+    let checkedCompletion: @Sendable (URLRequest?) -> Void = { answer in
+      completionHandler(answer.flatMap { answer in
+        redirectPolicy.map { $0.redirectedRequest(answer, from: originalURL) } ?? answer
+      })
+    }
     if delegate?.urlSession?(session, task: task, willPerformHTTPRedirection: response, newRequest: request,
-                             completionHandler: completionHandler) != nil {
+                             completionHandler: checkedCompletion) != nil {
       return
     }
     completionHandler(request)

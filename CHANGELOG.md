@@ -14,6 +14,9 @@ All notable changes to this project will be documented in this file.
 - **Breaking — HTTPStatusError replaces HTTPError.unacceptableStatusCode**: `object(for:)`, `HTTPClientResponse.validateStatus()` and the default `validateResponse(_:)` throw `HTTPStatusError`. `HTTPError.unacceptableStatusCode` is deprecated and no longer thrown, so code that uses it still compiles, with a warning, but a `catch` clause that matches it no longer catches anything. Catch `HTTPStatusError` and read its `status`. `HTTPResponse.error` and `HTTPClientResponse.error` return `HTTPStatusError?` instead of `(any Error)?`; `HTTPResponse.error` has empty `data`, since an `HTTPResponse` has no body.
 - **HTTPRedirectPolicy.defaultSensitiveHeaders** is now `HTTPField.Name.credentialNames`, so a redirect or interceptor that leaves the request's origin also removes `User-Authorization`, `Set-Cookie` and `DPoP`, as well as `Authorization`, `Cookie`, `Proxy-Authorization` and `X-API-Key`.
 
+### Fixed
+- **Redirects through a wrapped delegate**: When `HTTPSecurityDelegate` wraps your delegate and it answers a redirect with a request of its own, that request is now checked against the redirect policy too. Before, a delegate could put `Authorization` or other credential fields back on a redirect to another origin, send the redirect to a host outside `allowedHosts`, or move it from `https` to `http`.
+
 ## [1.0.0]
 
 ### Added

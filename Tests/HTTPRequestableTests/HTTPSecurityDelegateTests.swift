@@ -28,6 +28,20 @@ private enum TestCertificates {
   }
 }
 
+/// Answers a redirect with whatever `answer` makes of the request it is offered.
+private final class RedirectAnsweringDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+  private let answer: @Sendable (URLRequest) -> URLRequest?
+
+  init(_ answer: @escaping @Sendable (URLRequest) -> URLRequest?) {
+    self.answer = answer
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                  newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+    completionHandler(answer(request))
+  }
+}
+
 /// Records which callbacks reach it through the wrapper.
 private final class RecordingDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   var redirectedRequest: URLRequest?
@@ -122,6 +136,65 @@ struct HTTPSecurityDelegateTests {
     let result = try redirect(through: HTTPSecurityDelegate(delegate: custom), from: "https://api.example.com/a", to: "http://api.example.com/b")
     #expect(result == nil)
     #expect(custom.redirectedRequest == nil)
+  }
+
+  @Test("A wrapped delegate cannot put credentials back on a cross-origin redirect")
+  func wrappedDelegateCannotAddCredentials() throws {
+    let custom = RedirectAnsweringDelegate { request in
+      var request = request
+      request.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+      request.setValue("session=1", forHTTPHeaderField: "Cookie")
+      request.setValue("keep", forHTTPHeaderField: "Accept")
+      return request
+    }
+    let result = try redirect(through: HTTPSecurityDelegate(delegate: custom), from: "https://api.example.com/a", to: "https://evil.example.org/b")
+    #expect(result?.url?.host == "evil.example.org")
+    #expect(result?.value(forHTTPHeaderField: "Authorization") == nil)
+    #expect(result?.value(forHTTPHeaderField: "Cookie") == nil)
+    #expect(result?.value(forHTTPHeaderField: "Accept") == "keep")
+  }
+
+  @Test("A wrapped delegate cannot downgrade the redirect to http or send it to another origin with credentials")
+  func wrappedDelegateCannotDowngradeOrRetarget() throws {
+    let downgrade = RedirectAnsweringDelegate { _ in URLRequest(url: URL(string: "http://api.example.com/b")!) }
+    #expect(try redirect(through: HTTPSecurityDelegate(delegate: downgrade), from: "https://api.example.com/a", to: "https://api.example.com/b") == nil)
+
+    let retarget = RedirectAnsweringDelegate { request in
+      var other = URLRequest(url: URL(string: "https://evil.example.org/steal")!)
+      other.setValue(request.value(forHTTPHeaderField: "Authorization"), forHTTPHeaderField: "Authorization")
+      return other
+    }
+    // Same-origin redirect, so the policy keeps Authorization; the delegate then retargets it elsewhere.
+    let result = try redirect(through: HTTPSecurityDelegate(delegate: retarget), from: "https://api.example.com/a", to: "https://api.example.com/b")
+    #expect(result?.url?.host == "evil.example.org")
+    #expect(result?.value(forHTTPHeaderField: "Authorization") == nil)
+  }
+
+  @Test("A wrapped delegate can still block a redirect or change a same-origin one")
+  func wrappedDelegateCanRestrict() throws {
+    let block = RedirectAnsweringDelegate { _ in nil }
+    #expect(try redirect(through: HTTPSecurityDelegate(delegate: block), from: "https://api.example.com/a", to: "https://api.example.com/b") == nil)
+
+    let tweak = RedirectAnsweringDelegate { request in
+      var request = request
+      request.setValue("v2", forHTTPHeaderField: "X-Version")
+      return request
+    }
+    let result = try redirect(through: HTTPSecurityDelegate(delegate: tweak), from: "https://api.example.com/a", to: "https://api.example.com/b")
+    #expect(result?.value(forHTTPHeaderField: "X-Version") == "v2")
+    #expect(result?.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
+  }
+
+  @Test("Without a redirect policy, the wrapped delegate's answer is followed as it is")
+  func noRedirectPolicyKeepsDelegateAnswer() throws {
+    let custom = RedirectAnsweringDelegate { request in
+      var request = request
+      request.setValue("Bearer other", forHTTPHeaderField: "Authorization")
+      return request
+    }
+    let result = try redirect(through: HTTPSecurityDelegate(redirectPolicy: nil, delegate: custom),
+                              from: "https://api.example.com/a", to: "https://evil.example.org/b")
+    #expect(result?.value(forHTTPHeaderField: "Authorization") == "Bearer other")
   }
 
   @Test("Without a redirect policy the proposed request is followed unchanged")
