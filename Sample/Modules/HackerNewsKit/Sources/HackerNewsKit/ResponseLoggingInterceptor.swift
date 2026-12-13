@@ -60,8 +60,10 @@ extension ResponseLoggingInterceptor {
     switch error {
     case let error as URLError:
       "URLError \(error.code.rawValue)"
+
     case is CancellationError:
       "cancelled"
+
     default:
       String(describing: type(of: error))
     }
