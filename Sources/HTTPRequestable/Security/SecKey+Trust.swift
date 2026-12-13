@@ -12,6 +12,7 @@ import FoundationNetworking
 #if canImport(Security)
 @preconcurrency import Security
 
+@available(*, deprecated, message: "Pin public keys with HTTPPublicKeyPin hashes in an HTTPPinningPolicy instead of bundling certificates")
 public extension SecKey {
   /// Retrieves the raw data representation of the key.
   ///

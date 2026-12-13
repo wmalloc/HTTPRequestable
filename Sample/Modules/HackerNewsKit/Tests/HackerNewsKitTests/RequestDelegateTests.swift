@@ -65,10 +65,12 @@ struct RequestDelegateTests {
   #if canImport(ObjectiveC) && canImport(Security) && canImport(CryptoKit)
   @Test("Pinning sends every request with a security delegate holding the pins")
   func pinning() throws {
-    let pins = HTTPPublicKeyPinning(publicKeyHashes: ["primary=", "backup="], hosts: ["hacker-news.firebaseio.com"])
-    let api = HackerNews(session: mockSession(), pinning: pins)
+    let primary = try #require(HTTPPublicKeyPin(Data(repeating: 1, count: 32).base64EncodedString()))
+    let backup = try #require(HTTPPublicKeyPin(Data(repeating: 2, count: 32).base64EncodedString()))
+    let policy = HTTPPinningPolicy(["hacker-news.firebaseio.com": [primary, backup]])
+    let api = HackerNews(session: mockSession(), pinningPolicy: policy)
     let delegate = try #require(api.requestDelegate as? HTTPSecurityDelegate)
-    #expect(delegate.pinning == pins)
+    #expect(delegate.pinningPolicy == policy)
     #expect(delegate.redirectPolicy === HTTPRedirectPolicy.default)
   }
   #endif

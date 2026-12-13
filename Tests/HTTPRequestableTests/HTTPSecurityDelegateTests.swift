@@ -15,7 +15,7 @@ import Testing
 
 /// Self-signed test certificates; pins computed with
 /// `openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64`.
-private enum TestCertificates {
+enum TestCertificates {
   static let ecDER = "MIIBHDCBwgIJAN6USjMPRbLCMAoGCCqGSM49BAMCMBYxFDASBgNVBAMMC3Bpbi10ZXN0LWVjMB4XDTI2MTEyMTIyNDY1NFoXDTM2MTExODIyNDY1NFowFjEUMBIGA1UEAwwLcGluLXRlc3QtZWMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASMXc3nxSEPYH7dtH2FQLMdNgLjEPSUptOFV88x8CEVcIXZ0WN3DEL+VYHNjtggSpSdi/tQaFJ4X7tE40BmKG8pMAoGCCqGSM49BAMCA0kAMEYCIQDi66Pwxtvbdxf4JPAWBTwZ/htaFKQaas5cIcPkCR1vbwIhALJ6uvSfnToOuQ3N5CoLS7hfq2RWS75MxmcLuzU5BTJU"
   static let ecPin = "LxpGyHQz+lJx1MwgSvOeNq/n1gW/kPEqMibyLAvUOiM="
 
@@ -43,7 +43,7 @@ private final class RedirectAnsweringDelegate: NSObject, URLSessionTaskDelegate,
 }
 
 /// Records which callbacks reach it through the wrapper.
-private final class RecordingDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class RecordingDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   var redirectedRequest: URLRequest?
   var challengeCount = 0
 
@@ -63,13 +63,13 @@ private final class RecordingDelegate: NSObject, URLSessionTaskDelegate, @unchec
                   totalBytesExpectedToSend: Int64) {}
 }
 
-private final class ChallengeSender: NSObject, URLAuthenticationChallengeSender {
+final class ChallengeSender: NSObject, URLAuthenticationChallengeSender {
   func use(_ credential: URLCredential, for challenge: URLAuthenticationChallenge) {}
   func continueWithoutCredential(for challenge: URLAuthenticationChallenge) {}
   func cancel(_ challenge: URLAuthenticationChallenge) {}
 }
 
-private final class Box<Value>: @unchecked Sendable {
+final class Box<Value>: @unchecked Sendable {
   var value: Value
   init(_ value: Value) {
     self.value = value
@@ -230,6 +230,7 @@ struct HTTPSecurityDelegateTests {
   }
 
   @Test("A pinned host's server trust challenge is decided by the pins, not the wrapped delegate")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func pinnedChallengeNotForwarded() throws {
     let custom = RecordingDelegate()
     let pins = HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["api.example.com"])
@@ -246,6 +247,7 @@ struct HTTPSecurityDelegateTests {
   // MARK: Pinning
 
   @Test("Pins match openssl's SubjectPublicKeyInfo hashes")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func publicKeyHashes() throws {
     #expect(try HTTPPublicKeyPinning.publicKeyHash(for: TestCertificates.certificate(TestCertificates.ecDER)) == TestCertificates.ecPin)
     #expect(try HTTPPublicKeyPinning.publicKeyHash(for: TestCertificates.certificate(TestCertificates.rsaDER)) == TestCertificates.rsaPin)
@@ -255,6 +257,7 @@ struct HTTPSecurityDelegateTests {
   }
 
   @Test("Pins apply to their hosts, and to subdomains only when asked")
+  @available(*, deprecated, message: "Tests deprecated pinning API")
   func pinnedHosts() {
     #expect(HTTPPublicKeyPinning(publicKeyHashes: []).applies(toHost: "anything.example"))
 
@@ -268,6 +271,7 @@ struct HTTPSecurityDelegateTests {
   }
 
   @Test("A pinned key does not rescue a chain the system rejects")
+  @available(*, deprecated, message: "Tests the deprecated HTTPPublicKeyPinning.evaluate(_:)")
   func systemValidationFirst() throws {
     let certificate = try TestCertificates.certificate(TestCertificates.ecDER)
     var trust: SecTrust?

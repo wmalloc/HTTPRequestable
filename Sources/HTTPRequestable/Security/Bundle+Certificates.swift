@@ -11,6 +11,7 @@ import FoundationNetworking
 #endif
 @preconcurrency import Security
 
+@available(*, deprecated, message: "Pin public keys with HTTPPublicKeyPin hashes in an HTTPPinningPolicy instead of bundling certificates")
 public extension Bundle {
   /// A set of common file extensions for certificate files.
   ///

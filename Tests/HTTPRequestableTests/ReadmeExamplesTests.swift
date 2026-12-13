@@ -305,8 +305,15 @@ struct ReadmeExamplesTests {
     let client = APIClient(session: mockSession(), token: "test")
     try await stub(ArticlesRequest(environment: client.environment), body: #"[{"id": 2, "title": "Pinned"}]"#)
 
-    let pins = HTTPPublicKeyPinning(publicKeyHashes: ["<primary pin>", "<backup pin>"], hosts: ["api.example.com"])
-    let delegate = HTTPSecurityDelegate(pinning: pins, maxResponseSize: 5000000)
+    let policy = HTTPPinningPolicy([
+      "api.example.com": [
+        "LxpGyHQz+lJx1MwgSvOeNq/n1gW/kPEqMibyLAvUOiM=",  // current key
+        "uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="   // backup key
+      ]
+    ], includingSubdomainsOf: [
+      "cdn.example.net": ["sha256/uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="]
+    ])
+    let delegate = HTTPSecurityDelegate(pinningPolicy: policy, maxResponseSize: 5000000)
     let articles = try await client.object(for: ArticlesRequest(environment: client.environment), delegate: delegate)
     #expect(articles.map(\.title) == ["Pinned"])
   }

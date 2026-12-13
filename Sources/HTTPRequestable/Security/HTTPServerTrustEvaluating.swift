@@ -12,12 +12,11 @@ import FoundationNetworking
 #if canImport(Security)
 @preconcurrency import Security
 
-/*
- # HTTPServerTrustEvaluating
- This file provides the `HTTPServerTrustEvaluating` protocol and its default implementations,
- as well as the `ServerTrustEvaluator` class for handling server trust evaluation.
- */
-
+/// Evaluates server trust challenges against a set of certificates.
+///
+/// Deprecated: use ``HTTPSecurityDelegate`` with an ``HTTPPinningPolicy``, which pins public keys by host
+/// and reports each check as an ``HTTPTrustResult``.
+@available(*, deprecated, message: "Use HTTPSecurityDelegate(pinningPolicy:) with an HTTPPinningPolicy")
 public protocol HTTPServerTrustEvaluating {
   /// Evaluates a server trust challenge using the specified certificates.
   ///
@@ -56,6 +55,7 @@ public protocol HTTPServerTrustEvaluating {
   func evaluate(trust: SecTrust, certificates: Set<SecCertificate>) throws(TrustError)
 }
 
+@available(*, deprecated, message: "Use HTTPSecurityDelegate(pinningPolicy:) with an HTTPPinningPolicy")
 public extension HTTPServerTrustEvaluating {
   /// Default implementation for evaluating a server trust challenge.
   func evaluate(challenge: URLAuthenticationChallenge, certificates: Set<SecCertificate>) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
