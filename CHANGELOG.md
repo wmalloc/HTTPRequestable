@@ -11,10 +11,14 @@ All notable changes to this project will be documented in this file.
 - **HTTPField.Name.credentialNames**: The fields that carry credentials, `Authorization`, `Proxy-Authorization`, `User-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key` and `DPoP`. Adds `HTTPField.Name.dpop`.
 - **HTTPPinningPolicy**: Public key pins by host, so each server can have its own keys. Pins can be given for exact hosts and for domains with all their subdomains; the most specific entry applies. Hosts not listed get the system's validation, or are refused with `otherHosts: .reject`. Pass it with `HTTPSecurityDelegate(pinningPolicy:)`; `HTTPSecurityDelegate(pinning:)` still works, as a one-entry policy, and interceptors keep the caller's policy.
 - **HTTPPublicKeyPin**: One pin, checked when it is created: the base64 SHA-256 of a `SubjectPublicKeyInfo`, with or without a `sha256/` prefix, or made from a certificate or key. A string literal that isn't a valid pin traps.
+- **HTTPTrustResult**: `HTTPPinningPolicy.evaluate(_:forHost:)` returns the host, the rule applied, how the check ended and the pins of the certificates the server presented. Its `Outcome` tells a refused host (`hostRejected`) from a key that doesn't match (`noMatchingPin`), keeps the system's `OSStatus` when it rejects a chain (`systemValidationFailed(code:)`), and names the pin that matched (`accepted(matchedPin:)`). Its description is a line for logs.
 
 ### Changed
 - **Breaking — HTTPStatusError replaces HTTPError.unacceptableStatusCode**: `object(for:)`, `HTTPClientResponse.validateStatus()` and the default `validateResponse(_:)` throw `HTTPStatusError`. `HTTPError.unacceptableStatusCode` is deprecated and no longer thrown, so code that uses it still compiles, with a warning, but a `catch` clause that matches it no longer catches anything. Catch `HTTPStatusError` and read its `status`. `HTTPResponse.error` and `HTTPClientResponse.error` return `HTTPStatusError?` instead of `(any Error)?`; `HTTPResponse.error` has empty `data`, since an `HTTPResponse` has no body.
 - **HTTPRedirectPolicy.defaultSensitiveHeaders** is now `HTTPField.Name.credentialNames`, so a redirect or interceptor that leaves the request's origin also removes `User-Authorization`, `Set-Cookie` and `DPoP`, as well as `Authorization`, `Cookie`, `Proxy-Authorization` and `X-API-Key`.
+
+### Deprecated
+- **TrustError**, **HTTPPublicKeyPinning.evaluate(_:)** and **HTTPServerTrustEvaluating**: Use `HTTPSecurityDelegate(pinningPolicy:)`, or `HTTPPinningPolicy.evaluate(_:forHost:)` in your own trust handling. They will be removed in 2.0.0. `HTTPPublicKeyPinning` itself and `HTTPSecurityDelegate(pinning:)` are not deprecated.
 
 ### Fixed
 - **Pinning and trailing dots**: `HTTPPublicKeyPinning.applies(toHost:)` ignores a trailing dot, so pins for `api.example.com` also cover a connection to `api.example.com.`, the same host, instead of leaving it to the system's validation alone.

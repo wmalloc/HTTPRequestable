@@ -195,6 +195,7 @@ struct HTTPSecurityDelegateTests {
   }
 
   @Test("A pinned key does not rescue a chain the system rejects")
+  @available(*, deprecated, message: "Tests the deprecated HTTPPublicKeyPinning.evaluate(_:)")
   func systemValidationFirst() throws {
     let certificate = try TestCertificates.certificate(TestCertificates.ecDER)
     var trust: SecTrust?

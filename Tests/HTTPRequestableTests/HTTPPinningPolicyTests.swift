@@ -156,37 +156,64 @@ struct HTTPPinningPolicyTests {
     return anchored
   }
 
-  @Test("A host's pins accept a chain with a pinned key and refuse one without")
-  func evaluatesPins() throws {
-    let policy = HTTPPinningPolicy(["ec.example": [ec], "rsa.example": [rsa], "none.example": []])
-    try policy.evaluate(anchoredTrust(TestCertificates.ecDER), forHost: "ec.example")
-    try policy.evaluate(anchoredTrust(TestCertificates.rsaDER), forHost: "rsa.example.")
-    #expect(throws: TrustError.certificatesDoNotMatch) {
-      try policy.evaluate(anchoredTrust(TestCertificates.ecDER), forHost: "rsa.example")
-    }
-    #expect(throws: TrustError.certificatesDoNotMatch) {
-      try policy.evaluate(anchoredTrust(TestCertificates.ecDER), forHost: "none.example")
+  @Test("A pinned host is accepted with the pin that matched")
+  func acceptsMatchingPin() throws {
+    let policy = HTTPPinningPolicy(["ec.example": [ec, rsa]])
+    let result = policy.evaluate(try anchoredTrust(TestCertificates.ecDER), forHost: "EC.example.")
+    #expect(result.isAccepted)
+    #expect(result.outcome == .accepted(matchedPin: ec))
+    #expect(result.host == "ec.example")
+    #expect(result.rule == .pinned([ec, rsa]))
+    #expect(result.presentedPins == [ec])
+    #expect(result.description == "ec.example: accepted, matched sha256/\(TestCertificates.ecPin)")
+  }
+
+  @Test("A pinned host whose chain has no pinned key is refused, showing the keys presented")
+  func refusesMismatch() throws {
+    let policy = HTTPPinningPolicy(["rsa.example": [rsa], "none.example": []])
+    for host in ["rsa.example", "none.example"] {
+      let result = policy.evaluate(try anchoredTrust(TestCertificates.ecDER), forHost: host)
+      #expect(!result.isAccepted)
+      #expect(result.outcome == .noMatchingPin)
+      #expect(result.presentedPins == [ec])
+      #expect(result.description == "\(host): no matching pin; presented sha256/\(TestCertificates.ecPin)")
     }
   }
 
-  @Test("Unpinned hosts get the system's validation, or are refused")
-  func evaluatesOtherHosts() throws {
-    try HTTPPinningPolicy(["ec.example": [ec]]).evaluate(anchoredTrust(TestCertificates.rsaDER), forHost: "other.example")
-    #expect(throws: TrustError.certificatesDoNotMatch) {
-      try HTTPPinningPolicy(["ec.example": [ec]], otherHosts: .reject)
-        .evaluate(anchoredTrust(TestCertificates.ecDER), forHost: "other.example")
-    }
+  @Test("An unpinned host gets the system's validation, with no pin")
+  func acceptsUnpinnedHost() throws {
+    let result = HTTPPinningPolicy(["ec.example": [ec]]).evaluate(try anchoredTrust(TestCertificates.rsaDER), forHost: "other.example")
+    #expect(result.outcome == .accepted(matchedPin: nil))
+    #expect(result.rule == .systemValidation)
+    #expect(result.description == "other.example: accepted by system validation")
   }
 
-  @Test("A pinned key does not rescue a chain the system rejects")
+  @Test("A host under .reject is refused without validating the chain")
+  func refusesRejectedHost() throws {
+    let policy = HTTPPinningPolicy(["ec.example": [ec]], otherHosts: .reject)
+    let result = policy.evaluate(try anchoredTrust(TestCertificates.ecDER), forHost: "other.example")
+    #expect(!result.isAccepted)
+    #expect(result.outcome == .hostRejected)
+    #expect(result.rule == .reject)
+    #expect(result.description == "other.example: host not allowed; presented sha256/\(TestCertificates.ecPin)")
+  }
+
+  @Test("A pinned key does not rescue a chain the system rejects, and the system's code is kept")
   func systemValidationFirst() throws {
     let certificate = try TestCertificates.certificate(TestCertificates.ecDER)
     var trust: SecTrust?
     #expect(SecTrustCreateWithCertificates(certificate, SecPolicyCreateSSL(true, "ec.example" as CFString), &trust) == errSecSuccess)
     let untrusted = try #require(trust)
-    #expect(throws: TrustError.evaluationFailed) {
-      try HTTPPinningPolicy(["ec.example": [ec]]).evaluate(untrusted, forHost: "ec.example")
+
+    let result = HTTPPinningPolicy(["ec.example": [ec]]).evaluate(untrusted, forHost: "ec.example")
+    #expect(!result.isAccepted)
+    guard case .systemValidationFailed(let code) = result.outcome else {
+      Issue.record("Expected systemValidationFailed, got \(result.outcome)")
+      return
     }
+    #expect(code != 0)
+    #expect(result.presentedPins == [ec])
+    #expect(result.description.hasPrefix("ec.example: system validation failed (OSStatus \(code))"))
   }
 
   // MARK: HTTPSecurityDelegate

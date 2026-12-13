@@ -122,10 +122,9 @@ public final class HTTPSecurityDelegate: NSObject, URLSessionTaskDelegate, Senda
         completionHandler(.cancelAuthenticationChallenge, nil)
         return
       }
-      do {
-        try pinningPolicy.evaluate(trust, forHost: protectionSpace.host)
+      if pinningPolicy.evaluate(trust, forHost: protectionSpace.host).isAccepted {
         completionHandler(.useCredential, URLCredential(trust: trust))
-      } catch {
+      } else {
         completionHandler(.cancelAuthenticationChallenge, nil)
       }
       return

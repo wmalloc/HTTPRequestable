@@ -357,7 +357,10 @@ openssl s_client -connect api.example.com:443 -servername api.example.com </dev/
   | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64
 ```
 
-Pinning applies only when the session's own delegate does not handle server trust challenges.
+Pinning applies only when the session's own delegate does not handle server trust challenges. In your own
+trust handling, `policy.evaluate(trust, forHost: host)` returns an `HTTPTrustResult`: allow the connection
+only when its `isAccepted` is `true`. Its `outcome` says why a check failed, and its `presentedPins` are the
+keys the server sent, which is what you need when a certificate change breaks pinning.
 
 ## Uploads
 

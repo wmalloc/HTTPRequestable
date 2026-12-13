@@ -77,6 +77,7 @@ public struct HTTPPublicKeyPinning: Sendable, Hashable {
   ///
   /// - Throws: `.evaluationFailed` when the system rejects the chain, `.certificateNotFound` when the
   ///   chain is empty, and `.certificatesDoNotMatch` when no public key in it is pinned.
+  @available(*, deprecated, message: "Use HTTPPinningPolicy(pinning).evaluate(_:forHost:), which returns an HTTPTrustResult")
   public func evaluate(_ trust: SecTrust) throws(TrustError) {
     var evaluationError: CFError?
     guard SecTrustEvaluateWithError(trust, &evaluationError) else {

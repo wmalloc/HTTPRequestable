@@ -98,29 +98,46 @@ public struct HTTPPinningPolicy: Sendable, Hashable {
     return otherHosts
   }
 
-  /// Validates `trust` for a connection to `host` under the host's rule.
+  /// Checks `trust` for a connection to `host` under the host's rule.
   ///
-  /// - Throws: `.evaluationFailed` when the system rejects the chain, `.certificateNotFound` when the
-  ///   chain is empty, and `.certificatesDoNotMatch` when no public key in it matches the host's pins or
-  ///   the host's rule is ``Rule/reject``.
-  public func evaluate(_ trust: SecTrust, forHost host: String) throws(TrustError) {
+  /// The host's rule is applied first: a host under ``Rule/reject`` is refused without validating the
+  /// chain. Otherwise the system validates the chain, and for a pinned host a public key in the validated
+  /// chain must then match one of its pins.
+  ///
+  /// - Important: Allow the connection only when the result's ``HTTPTrustResult/isAccepted`` is `true`.
+  ///   ``HTTPSecurityDelegate`` does this for you; call this yourself only in your own trust handling.
+  /// - Parameters:
+  ///   - trust: The server's trust, from the challenge's `protectionSpace.serverTrust`.
+  ///   - host: The host connected to.
+  /// - Returns: The rule applied, how the check ended, and the pins the server presented.
+  public func evaluate(_ trust: SecTrust, forHost host: String) -> HTTPTrustResult {
     let rule = rule(forHost: host)
+    let host = Self.normalizedHost(host)
+    func result(_ outcome: HTTPTrustResult.Outcome, _ chain: [SecCertificate]) -> HTTPTrustResult {
+      HTTPTrustResult(host: host, rule: rule, outcome: outcome,
+                      presentedPins: chain.compactMap(HTTPPublicKeyPin.init(certificate:)))
+    }
+
     if rule == .reject {
-      throw .certificatesDoNotMatch
+      return result(.hostRejected, trust.certificates ?? [])
     }
     var evaluationError: CFError?
-    guard SecTrustEvaluateWithError(trust, &evaluationError) else {
-      throw .evaluationFailed
+    let isValid = SecTrustEvaluateWithError(trust, &evaluationError)
+    let chain = trust.certificates ?? []
+    guard isValid else {
+      return result(.systemValidationFailed(code: evaluationError.map(CFErrorGetCode) ?? Int(errSecNotTrusted)), chain)
     }
     guard case .pinned(let pins) = rule else {
-      return
+      return result(.accepted(matchedPin: nil), chain)
     }
-    guard let chain = trust.certificates, !chain.isEmpty else {
-      throw .certificateNotFound
+    guard !chain.isEmpty else {
+      return result(.emptyChain, chain)
     }
-    guard chain.contains(where: { HTTPPublicKeyPin(certificate: $0).map(pins.contains) ?? false }) else {
-      throw .certificatesDoNotMatch
+    let presented = chain.compactMap(HTTPPublicKeyPin.init(certificate:))
+    guard let match = presented.first(where: pins.contains) else {
+      return result(.noMatchingPin, chain)
     }
+    return result(.accepted(matchedPin: match), chain)
   }
 
   /// `host` lowercased and without a trailing dot.
