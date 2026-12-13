@@ -65,26 +65,6 @@ public struct HTTPPinningPolicy: Sendable, Hashable {
     self.otherHosts = otherHosts
   }
 
-  /// The policy that applies `pinning`'s pins to its hosts, or to every host when it names none, for
-  /// the deprecated `HTTPSecurityDelegate(pinning:)`.
-  ///
-  /// Pins that are not valid base64 SHA-256 hashes are left out. They could never match, so a host
-  /// left with no valid pins refuses every connection, as before.
-  @available(*, deprecated, message: "Write pins as HTTPPublicKeyPin values")
-  init(_ pinning: HTTPPublicKeyPinning) {
-    let pins = Set(pinning.publicKeyHashes.compactMap(HTTPPublicKeyPin.init))
-    guard let hosts = pinning.hosts else {
-      self.init([:], otherHosts: .pinned(pins))
-      return
-    }
-    let table = Dictionary(hosts.map { ($0, pins) }, uniquingKeysWith: { $0.union($1) })
-    if pinning.includesSubdomains {
-      self.init([:], includingSubdomainsOf: table)
-    } else {
-      self.init(table)
-    }
-  }
-
   /// The rule for connections to `host`.
   public func rule(forHost host: String) -> Rule {
     let host = Self.normalizedHost(host)

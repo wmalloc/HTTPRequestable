@@ -143,42 +143,6 @@ struct HTTPPinningPolicyTests {
     #expect(policy.rule(forHost: "api.example.com") == .pinned([ec, rsa]))
   }
 
-  // MARK: From HTTPPublicKeyPinning
-
-  @Test("HTTPPublicKeyPinning becomes the equivalent policy")
-  @available(*, deprecated, message: "Tests deprecated pinning API")
-  func fromPublicKeyPinning() {
-    let everyHost = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin]))
-    #expect(everyHost.rule(forHost: "anything.example") == .pinned([ec]))
-
-    let exact = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["Example.com"]))
-    #expect(exact.rule(forHost: "example.com.") == .pinned([ec]))
-    #expect(exact.rule(forHost: "api.example.com") == .systemValidation)
-
-    let subdomains = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["example.com"],
-                                                            includesSubdomains: true))
-    #expect(subdomains.rule(forHost: "api.example.com") == .pinned([ec]))
-  }
-
-  @Test("Invalid hashes are left out, so a host with none refuses every connection")
-  @available(*, deprecated, message: "Tests deprecated pinning API")
-  func invalidHashes() {
-    let mixed = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin, "backup"], hosts: ["a.example"]))
-    #expect(mixed.rule(forHost: "a.example") == .pinned([ec]))
-    let none = HTTPPinningPolicy(HTTPPublicKeyPinning(publicKeyHashes: ["backup"], hosts: ["a.example"]))
-    #expect(none.rule(forHost: "a.example") == .pinned([]))
-  }
-
-  @Test("HTTPPublicKeyPinning ignores a trailing dot too")
-  @available(*, deprecated, message: "Tests deprecated pinning API")
-  func legacyTrailingDot() {
-    let pins = HTTPPublicKeyPinning(publicKeyHashes: [], hosts: ["api.example.com."])
-    #expect(pins.applies(toHost: "api.example.com."))
-    #expect(pins.applies(toHost: "API.example.com"))
-    let subdomains = HTTPPublicKeyPinning(publicKeyHashes: [], hosts: ["example.com"], includesSubdomains: true)
-    #expect(subdomains.applies(toHost: "api.example.com."))
-  }
-
   // MARK: Evaluation
 
   /// A trust for `der` that the system accepts, because the certificate is its own anchor.
@@ -272,7 +236,6 @@ struct HTTPPinningPolicyTests {
     let policy = HTTPPinningPolicy(["api.example.com": [ec]], includingSubdomainsOf: ["blocked.example": []])
     let delegate = HTTPSecurityDelegate(pinningPolicy: policy, delegate: custom)
     #expect(delegate.pinningPolicy == policy)
-    #expect(delegate.pinningStorage == nil)
 
     // A synthetic challenge carries no serverTrust, so a pinned host is cancelled.
     #expect(try disposition(of: delegate, host: "api.example.com.") == .cancelAuthenticationChallenge)
@@ -289,18 +252,6 @@ struct HTTPPinningPolicyTests {
     let delegate = HTTPSecurityDelegate(pinningPolicy: HTTPPinningPolicy(["api.example.com": [ec]], otherHosts: .reject),
                                         delegate: custom)
     #expect(try disposition(of: delegate, host: "other.example.org") == .cancelAuthenticationChallenge)
-    #expect(custom.challengeCount == 0)
-  }
-
-  @Test("pinning: still works, as the equivalent policy, including a trailing-dot host")
-  @available(*, deprecated, message: "Tests deprecated pinning API")
-  func delegateLegacyPinning() throws {
-    let pins = HTTPPublicKeyPinning(publicKeyHashes: [TestCertificates.ecPin], hosts: ["api.example.com"])
-    let custom = RecordingDelegate()
-    let delegate = HTTPSecurityDelegate(pinning: pins, delegate: custom)
-    #expect(delegate.pinning == pins)
-    #expect(delegate.pinningPolicy == HTTPPinningPolicy(pins))
-    #expect(try disposition(of: delegate, host: "api.example.com.") == .cancelAuthenticationChallenge)
     #expect(custom.challengeCount == 0)
   }
 

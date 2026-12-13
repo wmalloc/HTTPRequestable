@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.0]
+
+### Removed
+- **Breaking — deprecated APIs**: everything deprecated in 1.0.0 and 1.1.0 is removed. See "Upgrading to 2.0.0" in the README.
+  - `HTTPError.unacceptableStatusCode`: catch `HTTPStatusError` instead.
+  - `HTTPPublicKeyPinning`, `HTTPSecurityDelegate(pinning:)` and `HTTPSecurityDelegate.pinning`: use `HTTPPinningPolicy` with `HTTPSecurityDelegate(pinningPolicy:)`.
+  - `TrustError`, `HTTPServerTrustEvaluating` (including its `accept(challenge:certificates:)`, which accepted any server trust) and `HTTPPublicKeyPinning.evaluate(_:)`: use `HTTPPinningPolicy.evaluate(_:forHost:)`, which returns an `HTTPTrustResult`.
+  - The certificate helpers `Bundle.certificates`, `certificates(inDirectory:)`, `certificates(in:inDirectory:)`, `certificateExtensions` and `paths(forResourcesOfTypes:inDirectory:)`; `SecCertificate.publicKey`, `data` and `publicKeyData` and their versions on sequences of certificates; and `SecKey.data`.
+  - `HTTPEnvironment.setUser(_:)`, `setPassword(_:)`, `setPercentEncodedUser(_:)` and `setPercentEncodedPassword(_:)`: add an `Authorization` header instead.
+  - `URLRequest.setHttpShouldUsePipelining(_:)`.
+
+### Changed
+- **HTTPSecurityDelegate** has one initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`, with every parameter optional, replacing the separate initializers with and without `pinningPolicy`. Existing calls keep compiling.
+
 ## [1.1.0]
 
 ### Added

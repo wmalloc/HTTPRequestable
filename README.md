@@ -31,6 +31,7 @@ cannot change the request, and optionally pins server keys and limits response s
 - [Macros](#macros)
 - [Testing with MockURLProtocol](#testing-with-mockurlprotocol)
 - [Platforms](#platforms)
+- [Upgrading to 2.0.0](#upgrading-to-200)
 - [Upgrading to 1.1.0](#upgrading-to-110)
 - [Upgrading to 1.0.0](#upgrading-to-100)
 
@@ -46,7 +47,7 @@ target:
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/wmalloc/HTTPRequestable.git", from: "1.0.0")
+  .package(url: "https://github.com/wmalloc/HTTPRequestable.git", from: "2.0.0")
 ],
 targets: [
   .target(name: "MyApp", dependencies: [.product(name: "HTTPRequestable", package: "HTTPRequestable")]),
@@ -484,8 +485,8 @@ Everything works on Apple platforms. On Linux and Android the package builds and
 but these need Apple-only Foundation APIs and are not available there:
 
 - `bytes(for:)` (streamed responses)
-- `HTTPSecurityDelegate`, `HTTPPinningPolicy`, `HTTPPublicKeyPin`, `HTTPPublicKeyPinning` and the response
-  and download size limits
+- `HTTPSecurityDelegate`, `HTTPPinningPolicy`, `HTTPPublicKeyPin`, `HTTPTrustReporter` and the response and
+  download size limits
 - The `URLRequest` setters `setAttribution(_:)`, `setAllowsConstrainedNetworkAccess(_:)`,
   `setAllowsExpensiveNetworkAccess(_:)` and `setAssumesHTTP3Capable(_:)`
 
@@ -493,6 +494,40 @@ Redirect protection still applies on Linux and Android, but a delegate you pass 
 being wrapped.
 
 Android builds use the [Swift SDK for Android](https://www.swift.org/documentation/articles/swift-sdk-for-android-getting-started.html).
+
+## Upgrading to 2.0.0
+
+2.0.0 removes everything that was deprecated. Build with 1.1.0 first and fix its deprecation warnings;
+each one names the replacement. Then:
+
+- **`HTTPError.unacceptableStatusCode` is removed.** Catch `HTTPStatusError` and read its `status`.
+- **Certificate pinning is removed.** `HTTPPublicKeyPinning`, `HTTPSecurityDelegate(pinning:)` and its
+  `pinning` property, `TrustError`, `HTTPServerTrustEvaluating`, and the certificate helpers on `Bundle`,
+  `SecCertificate` and `SecKey` are gone. Write each pin as an `HTTPPublicKeyPin` hash in an
+  `HTTPPinningPolicy`, and pass it with `HTTPSecurityDelegate(pinningPolicy:)`:
+
+  ```swift
+  // Before
+  let pins = HTTPPublicKeyPinning(publicKeyHashes: [primary, backup], hosts: ["api.example.com"])
+  let delegate = HTTPSecurityDelegate(pinning: pins)
+
+  // After
+  let policy = HTTPPinningPolicy(["api.example.com": [primary, backup]])  // HTTPPublicKeyPin values
+  let delegate = HTTPSecurityDelegate(pinningPolicy: policy)
+  ```
+
+  `HTTPPublicKeyPinning(publicKeyHashes:hosts:includesSubdomains: true)` becomes
+  `HTTPPinningPolicy([:], includingSubdomainsOf: [host: pins])`, and pins for every host become
+  `otherHosts: .pinned(pins)`. To compute a pin from a certificate, use the `openssl` command under
+  [Security](#security) instead of `Bundle.certificates`.
+- **`HTTPEnvironment.setUser(_:)`, `setPassword(_:)`, `setPercentEncodedUser(_:)` and
+  `setPercentEncodedPassword(_:)` are removed.** Requests never sent URL credentials; add an
+  `Authorization` header instead.
+- **`URLRequest.setHttpShouldUsePipelining(_:)` is removed**, as Foundation deprecates
+  `httpShouldUsePipelining`.
+
+`HTTPSecurityDelegate` now has a single initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`,
+with every parameter optional, so existing calls keep compiling.
 
 ## Upgrading to 1.1.0
 

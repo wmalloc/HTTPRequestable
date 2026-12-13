@@ -23,14 +23,6 @@ struct ErrorMessageTests {
     #expect(error.errorDescription == description)
   }
 
-  @Test("The deprecated unacceptableStatusCode keeps its description")
-  @available(*, deprecated, message: "Tests a deprecated case")
-  func deprecatedUnacceptableStatusCode() {
-    let error = HTTPError.unacceptableStatusCode(.notFound)
-    #expect(error.description == "Unacceptable HTTP status code: 404")
-    #expect(error.errorDescription == "Unacceptable HTTP status code: 404")
-  }
-
   @Test("MultipartFormError descriptions start with their message")
   func multipartErrors() {
     let url = URL(fileURLWithPath: "/tmp/missing.txt")
