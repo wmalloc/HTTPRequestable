@@ -5,7 +5,6 @@
 //
 
 import SwiftSyntax
-import SwiftSyntaxMacros
 
 extension DeclGroupSyntax {
   /// The access modifier for a member added by a macro: `public` when the type is `public` or
@@ -24,35 +23,40 @@ extension DeclGroupSyntax {
     return ""
   }
 
-  /// Throws unless the declaration is a struct or class that does not already declare `name`.
-  /// - Parameters:
-  ///   - name: The stored property the macro adds.
-  ///   - macroName: The macro name used in diagnostics, e.g. `@Endpoint`.
-  func validateStorage(for name: String, macroName: String) throws {
-    guard self.is(StructDeclSyntax.self) || self.is(ClassDeclSyntax.self) else {
-      throw MacroExpansionErrorMessage("\(macroName) can only be applied to a struct or class")
+  /// The instance variable member named `name`, if the declaration has one.
+  func declaredVariable(named name: String) -> DeclaredVariable? {
+    for item in memberBlock.members {
+      if let declared = item.declaredVariable(named: name) {
+        return declared
+      }
     }
-    if declaresVariable(named: name) {
-      throw MacroExpansionErrorMessage("\(macroName) cannot be used on a type that already declares '\(name)'")
-    }
-  }
-
-  /// Whether the declaration has a variable member binding `name`.
-  func declaresVariable(named name: String) -> Bool {
-    memberBlock.members.contains { $0.declaresVariable(named: name) }
+    return nil
   }
 }
 
+/// A variable declared by a member of a type.
+struct DeclaredVariable {
+  /// The member that declares the variable.
+  let item: MemberBlockItemSyntax
+  /// The variable's name.
+  let pattern: IdentifierPatternSyntax
+  /// Whether the member declares no other variables, as `let a = 1, b = 2` does.
+  let isOnlyBinding: Bool
+}
+
 extension MemberBlockItemSyntax {
-  /// Whether the member is an instance variable declaration binding `name`. Static and class
-  /// members are ignored because they do not conflict with an instance member.
-  func declaresVariable(named name: String) -> Bool {
+  /// The instance variable named `name`, if the member declares it. Static and class members are
+  /// ignored because they do not conflict with an instance member.
+  func declaredVariable(named name: String) -> DeclaredVariable? {
     guard let variable = decl.as(VariableDeclSyntax.self), !variable.isTypeLevel else {
-      return false
+      return nil
     }
-    return variable.bindings.contains { binding in
-      binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == name
+    for binding in variable.bindings {
+      if let pattern = binding.pattern.as(IdentifierPatternSyntax.self), pattern.identifier.text == name {
+        return DeclaredVariable(item: self, pattern: pattern, isOnlyBinding: variable.bindings.count == 1)
+      }
     }
+    return nil
   }
 }
 

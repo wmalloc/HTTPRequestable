@@ -6,6 +6,7 @@
 
 #if canImport(HTTPRequestableMacros)
 import HTTPRequestableMacros
+import SwiftDiagnostics
 import SwiftSyntax
 import SwiftSyntaxMacroExpansion
 import SwiftSyntaxMacros
@@ -259,8 +260,14 @@ struct EndpointMacroTests {
         \(member)
       }
       """,
-      diagnostics: [DiagnosticSpec(message: "@Endpoint cannot be used on a type that already declares '\(name)'", line: 1, column: 1)],
+      diagnostics: [DiagnosticSpec(message: "@Endpoint cannot be used on a type that already declares '\(name)'", line: 3, column: 7,
+                                   fixIts: [FixItSpec(message: "Remove '\(name)'")])],
       macroSpecs: macros,
+      fixedSource: """
+      \(attribute)
+      struct ItemsRequest {
+      }
+      """,
       indentationWidth: .spaces(2),
       failureHandler: recordMacroFailure
     )
@@ -280,7 +287,72 @@ struct EndpointMacroTests {
         let method: HTTPMethod = .put
       }
       """,
-      diagnostics: [DiagnosticSpec(message: "@Endpoint cannot be used on a type that already declares 'method'", line: 1, column: 1)],
+      diagnostics: [DiagnosticSpec(message: "@Endpoint cannot be used on a type that already declares 'method'", line: 3, column: 7,
+                                   fixIts: [FixItSpec(message: "Remove 'method'")])],
+      macroSpecs: macros,
+      indentationWidth: .spaces(2),
+      failureHandler: recordMacroFailure
+    )
+  }
+
+  @Test("Every conflicting member is reported, and the fix-its keep the other members")
+  func reportsEveryConflict() {
+    assertMacroExpansion(
+      """
+      @Endpoint(.post, path: "/items")
+      struct ItemsRequest {
+        let method: HTTPMethod = .put
+        let environment: HTTPEnvironment
+        /// The path.
+        var path: String { "/other" }
+        let id: Int
+      }
+      """,
+      expandedSource: """
+      struct ItemsRequest {
+        let method: HTTPMethod = .put
+        let environment: HTTPEnvironment
+        /// The path.
+        var path: String { "/other" }
+        let id: Int
+      }
+      """,
+      diagnostics: [
+        DiagnosticSpec(id: MessageID(domain: "HTTPRequestableMacros", id: "Endpoint.memberAlreadyDeclared"),
+                       message: "@Endpoint cannot be used on a type that already declares 'method'", line: 3, column: 7,
+                       highlights: ["method"], fixIts: [FixItSpec(message: "Remove 'method'")]),
+        DiagnosticSpec(id: MessageID(domain: "HTTPRequestableMacros", id: "Endpoint.memberAlreadyDeclared"),
+                       message: "@Endpoint cannot be used on a type that already declares 'path'", line: 6, column: 7,
+                       highlights: ["path"], fixIts: [FixItSpec(message: "Remove 'path'")])
+      ],
+      macroSpecs: macros,
+      fixedSource: """
+      @Endpoint(.post, path: "/items")
+      struct ItemsRequest {
+        let environment: HTTPEnvironment
+        let id: Int
+      }
+      """,
+      indentationWidth: .spaces(2),
+      failureHandler: recordMacroFailure
+    )
+  }
+
+  @Test("A conflicting member declared together with others has no fix-it")
+  func omitsFixItForMultipleBindings() {
+    assertMacroExpansion(
+      """
+      @Endpoint(path: "/items")
+      struct ItemsRequest {
+        let id = "1", path = "/other"
+      }
+      """,
+      expandedSource: """
+      struct ItemsRequest {
+        let id = "1", path = "/other"
+      }
+      """,
+      diagnostics: [DiagnosticSpec(message: "@Endpoint cannot be used on a type that already declares 'path'", line: 3, column: 17)],
       macroSpecs: macros,
       indentationWidth: .spaces(2),
       failureHandler: recordMacroFailure
