@@ -6,6 +6,7 @@
 
 import Foundation
 import HTTPTypes
+import Synchronization
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -39,6 +40,10 @@ public protocol HTTPTransferable: HTTPTransportable {
   /// is produced asynchronously because the modifiers may need to
   /// perform I/O (e.g. fetch a token from secure storage).
   ///
+  /// As for `interceptors`, when a modifier moves the request to another
+  /// origin, sensitive header values the request already carried are
+  /// removed, and a move from `https` to another scheme fails.
+  ///
   /// - Returns: A list of modifiers that will be applied in the
   ///   order they appear.  The default implementation can simply
   ///   return an empty array.
@@ -52,7 +57,8 @@ public protocol HTTPTransferable: HTTPTransportable {
   ///
   /// Each element must conform to `HTTPInterceptor`.  The array is
   /// produced asynchronously for the same reasons as
-  /// `requestModifiers`.  Interceptors run after `requestModifiers`.
+  /// `requestModifiers`.  Interceptors run after `requestModifiers`,
+  /// and again for every attempt ``retryPolicy`` makes.
   ///
   /// The first interceptor is the outermost: it sees the request first
   /// and the response last.
@@ -71,6 +77,8 @@ public protocol HTTPTransferable: HTTPTransportable {
   /// By default, requests do not retry (returns `nil`). Override this property
   /// to provide a custom retry policy with exponential backoff for handling
   /// transient network failures.
+  ///
+  /// Each retry runs the `interceptors` again, but not the `requestModifiers`.
   ///
   /// - Returns: A `RetryPolicy` instance, or `nil` to disable retries.
   var retryPolicy: RetryPolicy? { get }
@@ -92,21 +100,26 @@ extension HTTPTransferable {
   ///
   /// - Parameters:
   ///   - request: The `HTTPRequest` to send through the interceptor chain.
+  ///   - body: The body that will be sent with the request, for the interceptors to read.
   ///   - next: The terminal closure that performs the network operation with the (potentially modified) request.
   ///   - delegate: An optional `URLSessionTaskDelegate` that allows customization of the request and response behavior. If not provided, a default delegate will be used.
   ///
   /// - Returns: An `HTTPClientResponse` containing the data and metadata received from the server after all interceptors have been applied.
   ///
   /// - Throws: Any error thrown by an interceptor or during the final network operation. Errors propagate up through the interceptor chain.
-  func performRequest(_ request: HTTPRequest, next interceptor: @escaping HTTPInterceptor.NextHandler, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
+  func performRequest(_ request: HTTPRequest, body: HTTPClientResponse.Body, next interceptor: @escaping HTTPInterceptor.NextHandler, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
     let chain = await interceptors
-    return try await session.performRequest(request, next: interceptor, interceptors: chain, delegate: delegate)
+    return try await session.performRequest(request, body: body, next: interceptor, interceptors: chain, delegate: delegate)
   }
 }
 
 /// Default implementations of the protocol
 public extension HTTPTransferable {
   /// Send the request and get the raw data back
+  ///
+  /// `requestModifiers` run once. `interceptors` run for every attempt the retry policy makes, so a
+  /// value an interceptor adds, such as a signature or a DPoP proof, is made fresh each time.
+  ///
   /// - Parameters:
   ///   - request: The `HTTPRequest` for which to load data.
   ///   - body: The request body, or `nil` for none. Defaults to `nil`.
@@ -114,14 +127,23 @@ public extension HTTPTransferable {
   ///   - delegate: Task-specific delegate. defaults to nil
   /// - Returns: Data and response.
   func performRequest(_ request: HTTPRequest, httpBody body: Data?, retryPolicy: RetryPolicy? = nil, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
-    let modifiedRequest = try await request.modify(requestModifiers, for: session)
+    let modifiedRequest = try await request.modify(requestModifiers, for: session, redirectPolicy: URLSession.redirectPolicy(of: delegate))
     // Capture the session and policy, not `self`: the handler is `@Sendable` and conformers need not be.
     let session = session
     let retryPolicy = retryPolicy ?? self.retryPolicy
-    let next: HTTPInterceptor.NextHandler = {
-      try await session.performRequest($0, httpBody: body, retryPolicy: retryPolicy, delegate: $1)
+    let interceptors = await interceptors
+    // An interceptor can change the method, so a request that was sent as, say, `POST` ends the retries too.
+    let allowsRetry = Mutex(retryPolicy?.allowsRetry(for: modifiedRequest.method) == true)
+    let next: HTTPInterceptor.NextHandler = { request, delegate in
+      if retryPolicy?.allowsRetry(for: request.method) != true {
+        allowsRetry.withLock { $0 = false }
+      }
+      return try await session.performRequest(request, httpBody: body, delegate: delegate)
     }
-    return try await performRequest(modifiedRequest, next: next, delegate: delegate)
+    return try await RetryPolicy.perform(with: retryPolicy, canRetry: { allowsRetry.withLock { $0 } }) {
+      try await session.performRequest(modifiedRequest, body: body.map(HTTPClientResponse.Body.data) ?? .empty, next: next,
+                                       interceptors: interceptors, delegate: delegate)
+    }
   }
 
   /// Send the request and get the raw data back
@@ -141,13 +163,13 @@ public extension HTTPTransferable {
   ///   - delegate: Task-specific delegate. defaults to nil
   /// - Returns: Data and response.
   func upload(for request: some HTTPRequestConvertible, fromFile fileURL: URL, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
-    let updatedRequest = try await request.httpRequest.modify(requestModifiers, for: session)
+    let updatedRequest = try await request.httpRequest.modify(requestModifiers, for: session, redirectPolicy: URLSession.redirectPolicy(of: delegate))
     let session = session
     let next: HTTPInterceptor.NextHandler = {
       let (data, response) = try await session.upload(for: $0, fromFile: fileURL, delegate: URLSession.secureTaskDelegate($1))
       return HTTPClientResponse(request: $0, requestBody: .file(fileURL), response: response, responseData: data)
     }
-    return try await performRequest(updatedRequest, next: next, delegate: delegate)
+    return try await performRequest(updatedRequest, body: .file(fileURL), next: next, delegate: delegate)
   }
 
   /// Convenience method to upload data using an `HTTPRequestConvertible`, creates and resumes a `URLSessionUploadTask` internally.
@@ -157,13 +179,13 @@ public extension HTTPTransferable {
   ///   - delegate: Task-specific delegate. defaults to nil
   /// - Returns: Data and response.
   func upload(for request: some HTTPRequestConvertible, from bodyData: Data, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
-    let updatedRequest = try await request.httpRequest.modify(requestModifiers, for: session)
+    let updatedRequest = try await request.httpRequest.modify(requestModifiers, for: session, redirectPolicy: URLSession.redirectPolicy(of: delegate))
     let session = session
     let next: HTTPInterceptor.NextHandler = {
       let (data, response) = try await session.upload(for: $0, from: bodyData, delegate: URLSession.secureTaskDelegate($1))
       return HTTPClientResponse(request: $0, requestBody: .data(bodyData), response: response, responseData: data)
     }
-    return try await performRequest(updatedRequest, next: next, delegate: delegate)
+    return try await performRequest(updatedRequest, body: .data(bodyData), next: next, delegate: delegate)
   }
 
   /// Convenience method to upload data using an `HTTPRequestConfigurable`, creates and resumes a `URLSessionUploadTask` internally.
@@ -204,13 +226,13 @@ public extension HTTPTransferable {
   ///   or delete it when you are done. With an `HTTPSecurityDelegate` whose `maxDownloadSize` is set, a
   ///   larger download throws `URLError(.dataLengthExceedsMaximum)` and leaves no file.
   func download(for request: some HTTPRequestConvertible, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
-    let updatedRequest = try await request.httpRequest.modify(requestModifiers, for: session)
+    let updatedRequest = try await request.httpRequest.modify(requestModifiers, for: session, redirectPolicy: URLSession.redirectPolicy(of: delegate))
     let session = session
     let next: HTTPInterceptor.NextHandler = {
       let (url, response) = try await session.secureDownload(for: $0, delegate: URLSession.secureTaskDelegate($1))
       return HTTPClientResponse(request: $0, response: response, responseFileURL: url)
     }
-    return try await performRequest(updatedRequest, next: next, delegate: delegate)
+    return try await performRequest(updatedRequest, body: .empty, next: next, delegate: delegate)
   }
 
   // `URLSession.AsyncBytes` exists only on Apple platforms.
@@ -229,7 +251,7 @@ public extension HTTPTransferable {
   /// - Returns: Data stream and response.
   /// - Throws: Any error thrown while building or modifying the request, or by the underlying task.
   func bytes(for request: some HTTPRequestConvertible, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (URLSession.AsyncBytes, HTTPResponse) {
-    let updatedRequest = try await request.httpRequest.modify(requestModifiers, for: session)
+    let updatedRequest = try await request.httpRequest.modify(requestModifiers, for: session, redirectPolicy: URLSession.redirectPolicy(of: delegate))
     return try await session.bytes(for: updatedRequest, delegate: URLSession.secureTaskDelegate(delegate))
   }
   #endif

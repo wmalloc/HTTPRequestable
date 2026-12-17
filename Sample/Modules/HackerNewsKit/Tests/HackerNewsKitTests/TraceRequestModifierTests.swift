@@ -50,15 +50,6 @@ struct TraceRequestModifierTests {
     #expect(request.headerFields[.xTraceId] == "trace-1")
   }
 
-  @Test("Sets the trace header on a URLRequest")
-  func modifiesURLRequest() async throws {
-    let modifier = TraceRequestModifier(idGenerator: { "trace-2" })
-    var request = URLRequest(url: #URL("https://hacker-news.firebaseio.com/v0/topstories.json"))
-
-    try await modifier.modify(&request, for: nil)
-    #expect(request.value(forHTTPHeaderField: "X-Trace-Id") == "trace-2")
-  }
-
   @Test("Honours a custom header field")
   func customHeaderField() async throws {
     let modifier = TraceRequestModifier(headerField: .xCorrelationId, idGenerator: { "correlation-1" })

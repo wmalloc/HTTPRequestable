@@ -34,7 +34,7 @@ import FoundationNetworking
 /// DPoP proof, which covers the request's method and URL, is made fresh each time.
 public protocol HTTPCredentialProvider: Sendable {
   /// The credential fields to send with `request`. Called before every attempt, including the one after
-  /// a refresh, so it should be quick, such as reading a token you keep in memory or the keychain.
+  /// a refresh and each one a ``RetryPolicy`` makes, so it should be quick, such as reading a token you keep in memory or the keychain.
   ///
   /// Each field replaces any field of the same name already on the request.
   ///
@@ -106,7 +106,7 @@ public struct HTTPAuthenticationInterceptor: HTTPInterceptor {
     self.refreshStatuses = refreshStatuses
   }
 
-  public func intercept(_ request: HTTPRequest, next: @escaping NextHandler,
+  public func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping NextHandler,
                         delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
     guard sendsCredentials(with: request) else {
       return try await next(request, delegate)

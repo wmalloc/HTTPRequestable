@@ -44,6 +44,21 @@ each one names the replacement. Then:
   so requests can cross into task groups and actors. A request type that stores a non-`Sendable` value, or
   whose `responseDataTransformer` captures one, no longer compiles: store `Sendable` values, such as a
   struct of settings instead of a class, and create a decoder inside the closure rather than capturing one.
+- **Interceptors receive the body.** Add the parameter to each ``HTTPInterceptor``, as
+  `intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next:delegate:)`; call `next` as before.
+  The method no longer has a default implementation, so a wrong signature doesn't compile.
+- **Every retry runs the interceptors.** Request modifiers still run once. If an interceptor adds a value that
+  must stay the same across attempts, such as an idempotency key, move it to an ``HTTPRequestModifier``. A
+  timeout an interceptor enforces now covers each attempt.
+- **``HTTPRequestModifier`` only changes an `HTTPRequest`.** Remove `modify(_: inout URLRequest, for:)`, which
+  clients never called, and implement the `HTTPRequest` version, which no longer has a default.
+  `URLRequest.modify(_:for:)` is removed: modify the `HTTPRequest` before converting it.
+- **Modifiers that change the origin drop credentials.** When a modifier changes a request's scheme, host or
+  port, credential headers the request already carried are removed, and a move from `https` to `http` throws
+  `URLError(.appTransportSecurityRequiresSecureConnection)`. List modifiers that change the host before ones
+  that add credentials.
+- **An invalid header name in an ``HTTPRequestHeadersModifier`` dictionary literal stops the app** instead of
+  being dropped. Use `init(headers:)`, which still ignores invalid names, for names only known at runtime.
 
 ``HTTPSecurityDelegate`` now has a single initializer, `init(redirectPolicy:pinningPolicy:maxResponseSize:maxDownloadSize:delegate:reporter:)`,
 with every parameter optional, so existing calls keep compiling.

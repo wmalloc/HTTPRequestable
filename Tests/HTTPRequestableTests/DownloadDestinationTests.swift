@@ -5,14 +5,14 @@
 //
 
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 @testable import HTTPRequestable
 import HTTPTypes
 import MockURLProtocol
 import Synchronization
 import Testing
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Stands in for the network: writes `body` to a new temporary file and answers with it and `status`,
 /// without calling the next handler. It records each file, so a test can check it was moved or removed.
@@ -29,10 +29,10 @@ private final class StubDownloadInterceptor: HTTPInterceptor {
     self.status = status
   }
 
-  func intercept(_ request: HTTPRequest, next: @escaping NextHandler,
+  func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping NextHandler,
                  delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("StubDownload-\(UUID().uuidString)")
-    try body.write(to: file)
+    try self.body.write(to: file)
     files.withLock { $0.append(file) }
     return HTTPClientResponse(request: request, response: HTTPResponse(status: status), responseFileURL: file)
   }
@@ -158,7 +158,7 @@ struct DownloadDestinationTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let destination = folder.appendingPathComponent("report.txt")
 
-    let response = try await session.download(for: try await stub("report"), to: destination)
+    let response = try await session.download(for: stub("report"), to: destination)
     #expect(response.responseFileURL == destination)
     #expect(try String(contentsOf: destination, encoding: .utf8) == "report")
   }
@@ -171,10 +171,10 @@ struct DownloadDestinationTests {
     try Data("old".utf8).write(to: destination)
 
     await #expect(throws: CocoaError.self) {
-      _ = try await session.download(for: try await stub("new"), to: destination)
+      _ = try await session.download(for: stub("new"), to: destination)
     }
     await #expect(throws: HTTPStatusError.self) {
-      _ = try await session.download(for: try await stub("missing", status: 404), to: destination, replacingExisting: true)
+      _ = try await session.download(for: stub("missing", status: 404), to: destination, replacingExisting: true)
     }
     #expect(try String(contentsOf: destination, encoding: .utf8) == "old")
   }

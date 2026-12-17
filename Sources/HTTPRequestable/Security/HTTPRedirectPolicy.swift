@@ -82,16 +82,15 @@ public final class HTTPRedirectPolicy: NSObject, URLSessionTaskDelegate, Sendabl
       && lhs.port == rhs.port
   }
 
-  /// The request to send after interceptors forward `request`, given the request that entered the chain.
+  /// The request to send after a modifier or the interceptors changed `original` into `request`.
   ///
-  /// Interceptors run after request modifiers, so `original` may already carry credentials meant for its
-  /// origin. When `request` has a different origin (scheme and authority), sensitive header values it
-  /// carried over from `original` are removed; values an interceptor set itself are kept. A move from
+  /// `original` may already carry credentials meant for its origin, such as ones an earlier modifier added. When `request` has a different origin (scheme and authority), sensitive header values it
+  /// carried over from `original` are removed; values set along with the change are kept. A move from
   /// `https` to another scheme is refused when ``blocksDowngrade`` is `true`.
   ///
   /// - Parameters:
-  ///   - request: The request the interceptors forwarded.
-  ///   - original: The request that entered the interceptor chain.
+  ///   - request: The changed request.
+  ///   - original: The request before the modifier ran, or the one that entered the interceptor chain.
   /// - Returns: `request`, without the sensitive header values carried over from `original` when the
   ///   origin changed.
   /// - Throws: `URLError(.appTransportSecurityRequiresSecureConnection)` for a blocked downgrade.

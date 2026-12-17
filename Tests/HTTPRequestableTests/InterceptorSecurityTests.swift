@@ -85,7 +85,7 @@ private struct RewritingInterceptor: HTTPInterceptor {
   var rewrite: @Sendable (inout HTTPRequest) -> Void = { _ in }
   var substituteDelegate: (any URLSessionTaskDelegate & Sendable)?
 
-  func intercept(_ request: HTTPRequest, next: @escaping NextHandler, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
+  func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping NextHandler, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
     var request = request
     rewrite(&request)
     return try await next(request, substituteDelegate ?? delegate)
@@ -97,7 +97,7 @@ private struct OrderInterceptor: HTTPInterceptor {
   let name: String
   let log: Log<String>
 
-  func intercept(_ request: HTTPRequest, next: @escaping NextHandler, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
+  func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping NextHandler, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
     log.append("\(name) in")
     let response = try await next(request, delegate)
     log.append("\(name) out")
@@ -114,7 +114,7 @@ private final class PlainDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
 private struct TimeoutInterceptor: HTTPInterceptor {
   let timeout: Duration
 
-  func intercept(_ request: HTTPRequest, next: @escaping NextHandler, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
+  func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping NextHandler, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
     try await withThrowingTaskGroup(of: HTTPClientResponse.self) { group in
       group.addTask { try await next(request, nil) }
       group.addTask {
@@ -219,7 +219,7 @@ struct InterceptorSecurityTests {
   }
 
   @Test("An interceptor cannot downgrade https to http")
-  func downgradeFails() async throws {
+  func downgradeFails() async {
     let interceptor = RewritingInterceptor { $0.scheme = "http" }
     let client = Client(session: session, interceptors: [interceptor])
     await #expect {
@@ -229,7 +229,7 @@ struct InterceptorSecurityTests {
   }
 
   @Test("A delegate substituted by an interceptor does not relax the policy")
-  func substitutedDelegateIgnored() async throws {
+  func substitutedDelegateIgnored() async {
     let interceptor = RewritingInterceptor(rewrite: { $0.scheme = "http" }, substituteDelegate: HTTPRedirectPolicy(blocksDowngrade: false))
     let client = Client(session: session, interceptors: [interceptor])
     await #expect {
@@ -293,7 +293,7 @@ struct InterceptorSecurityTests {
   }
 
   @Test("An interceptor substituting the delegate does not remove the caller's response size limit")
-  func substitutedDelegateKeepsSizeLimit() async throws {
+  func substitutedDelegateKeepsSizeLimit() async {
     let interceptor = RewritingInterceptor(substituteDelegate: PlainDelegate())
     let client = Client(session: session, interceptors: [interceptor])
     await #expect {
@@ -302,7 +302,7 @@ struct InterceptorSecurityTests {
   }
 
   @Test("An interceptor can tighten the response size limit")
-  func interceptorTightensSizeLimit() async throws {
+  func interceptorTightensSizeLimit() async {
     let interceptor = RewritingInterceptor(substituteDelegate: HTTPSecurityDelegate(maxResponseSize: 1))
     let client = Client(session: session, interceptors: [interceptor])
     await #expect {

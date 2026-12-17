@@ -5,14 +5,14 @@
 //
 
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 @testable import HTTPRequestable
 import HTTPTypes
 import MockURLProtocol
 import Synchronization
 import Testing
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// A bearer token provider that counts its calls, starting with `old` and refreshing to `new`.
 private actor TestCredentials: HTTPCredentialProvider {
@@ -130,7 +130,7 @@ private actor DPoPCredentials: HTTPCredentialProvider {
 
 struct HTTPAuthenticationInterceptorTests {
   private func request(_ url: String, method: HTTPRequest.Method = .get) throws -> HTTPRequest {
-    HTTPRequest(method: method, url: try #require(URL(string: url)))
+    try HTTPRequest(method: method, url: #require(URL(string: url)))
   }
 
   private func interceptor(_ provider: some HTTPCredentialProvider,
@@ -153,7 +153,7 @@ struct HTTPAuthenticationInterceptorTests {
   func sendsCredentialsOnlyWhereAllowed(url: String, sendsCredentials: Bool) async throws {
     let server = TestServer(accepting: ["Bearer old"])
     let interceptor = interceptor(TestCredentials(), hosts: ["api.example.com", "localhost", "127.0.0.1"])
-    _ = try await interceptor.intercept(request(url), next: server.next, delegate: nil)
+    _ = try await interceptor.intercept(request(url), body: .empty, next: server.next, delegate: nil)
     #expect(server.values == [sendsCredentials ? "Bearer old" : nil])
   }
 
@@ -161,7 +161,7 @@ struct HTTPAuthenticationInterceptorTests {
   func otherHostsPassThrough() async throws {
     let credentials = TestCredentials()
     let server = TestServer()
-    let response = try await interceptor(credentials).intercept(request("https://other.example.org/"), next: server.next, delegate: nil)
+    let response = try await interceptor(credentials).intercept(request("https://other.example.org/"), body: .empty, next: server.next, delegate: nil)
     #expect(response.status == .unauthorized)
     #expect(server.values == [nil])
     #expect(await credentials.fieldCalls == 0)
@@ -188,7 +188,7 @@ struct HTTPAuthenticationInterceptorTests {
     original.headerFields[.cookie] = "theme=dark"
     original.headerFields[.accept] = "application/json"
 
-    _ = try await interceptor(CookieAndProof()).intercept(original, next: next, delegate: nil)
+    _ = try await interceptor(CookieAndProof()).intercept(original, body: .empty, next: next, delegate: nil)
     let sent = try #require(recorder.requests.first?.headerFields)
     #expect(sent[.authorization] == "DPoP token")
     #expect(sent[.dpop] == "proof")
@@ -204,7 +204,7 @@ struct HTTPAuthenticationInterceptorTests {
     let server = TestServer(accepting: ["Bearer old"])
     let interceptor = interceptor(credentials)
     for _ in 0 ..< 3 {
-      #expect(try await interceptor.intercept(request("https://api.example.com/"), next: server.next, delegate: nil).status == .ok)
+      #expect(try await interceptor.intercept(request("https://api.example.com/"), body: .empty, next: server.next, delegate: nil).status == .ok)
     }
     #expect(await credentials.fieldCalls == 3)
     #expect(await credentials.refreshCalls == 0)
@@ -216,12 +216,12 @@ struct HTTPAuthenticationInterceptorTests {
     let server = TestServer()
     let interceptor = interceptor(credentials)
 
-    let response = try await interceptor.intercept(request("https://api.example.com/"), next: server.next, delegate: nil)
+    let response = try await interceptor.intercept(request("https://api.example.com/"), body: .empty, next: server.next, delegate: nil)
     #expect(response.status == .ok)
     #expect(server.values == ["Bearer old", "Bearer new"])
     #expect(await credentials.refreshCalls == 1)
 
-    _ = try await interceptor.intercept(request("https://api.example.com/"), next: server.next, delegate: nil)
+    _ = try await interceptor.intercept(request("https://api.example.com/"), body: .empty, next: server.next, delegate: nil)
     #expect(server.values.last == "Bearer new")
     #expect(await credentials.refreshCalls == 1)
   }
@@ -230,7 +230,7 @@ struct HTTPAuthenticationInterceptorTests {
   func noLoop() async throws {
     let credentials = TestCredentials()
     let server = TestServer(accepting: [])
-    let response = try await interceptor(credentials).intercept(request("https://api.example.com/"), next: server.next, delegate: nil)
+    let response = try await interceptor(credentials).intercept(request("https://api.example.com/"), body: .empty, next: server.next, delegate: nil)
     #expect(response.status == .unauthorized)
     #expect(server.values.count == 2)
     #expect(await credentials.refreshCalls == 1)
@@ -242,7 +242,7 @@ struct HTTPAuthenticationInterceptorTests {
     let forbidden: HTTPInterceptor.NextHandler = { request, _ in
       HTTPClientResponse(request: request, response: HTTPResponse(status: .forbidden), responseData: Data())
     }
-    let response = try await interceptor(credentials).intercept(request("https://api.example.com/"), next: forbidden, delegate: nil)
+    let response = try await interceptor(credentials).intercept(request("https://api.example.com/"), body: .empty, next: forbidden, delegate: nil)
     #expect(response.status == .forbidden)
     #expect(await credentials.refreshCalls == 0)
   }
@@ -257,7 +257,7 @@ struct HTTPAuthenticationInterceptorTests {
     let statuses = try await withThrowingTaskGroup(of: HTTPResponse.Status.self) { group in
       for _ in 0 ..< 20 {
         group.addTask {
-          try await interceptor.intercept(request, next: server.next, delegate: nil).status
+          try await interceptor.intercept(request, body: .empty, next: server.next, delegate: nil).status
         }
       }
       return try await group.reduce(into: []) { $0.append($1) }
@@ -268,27 +268,27 @@ struct HTTPAuthenticationInterceptorTests {
   }
 
   @Test("A failed refresh is thrown, and the next request tries again")
-  func failedRefresh() async throws {
+  func failedRefresh() async {
     let credentials = TestCredentials(refreshError: SignedOut())
     let server = TestServer()
     let interceptor = interceptor(credentials)
 
     await #expect(throws: SignedOut()) {
-      _ = try await interceptor.intercept(request("https://api.example.com/"), next: server.next, delegate: nil)
+      _ = try await interceptor.intercept(request("https://api.example.com/"), body: .empty, next: server.next, delegate: nil)
     }
     #expect(server.values == ["Bearer old"])
     await #expect(throws: SignedOut()) {
-      _ = try await interceptor.intercept(request("https://api.example.com/"), next: server.next, delegate: nil)
+      _ = try await interceptor.intercept(request("https://api.example.com/"), body: .empty, next: server.next, delegate: nil)
     }
     #expect(await credentials.refreshCalls == 2)
   }
 
   @Test("A provider with no credentials fails the request before it is sent")
-  func noCredentials() async throws {
+  func noCredentials() async {
     let server = TestServer()
     await #expect(throws: SignedOut()) {
       _ = try await interceptor(TestCredentials(fieldsError: SignedOut()))
-        .intercept(request("https://api.example.com/"), next: server.next, delegate: nil)
+        .intercept(request("https://api.example.com/"), body: .empty, next: server.next, delegate: nil)
     }
     #expect(server.values.isEmpty)
   }
@@ -311,7 +311,7 @@ struct HTTPAuthenticationInterceptorTests {
     }
 
     let response = try await interceptor(credentials)
-      .intercept(request("https://api.example.com/orders", method: .post), next: next, delegate: nil)
+      .intercept(request("https://api.example.com/orders", method: .post), body: .empty, next: next, delegate: nil)
     #expect(response.status == .ok)
     let proofs = recorder.requests.compactMap { $0.headerFields[.dpop] }
     #expect(proofs == ["proof-1 POST https://api.example.com/orders",
@@ -347,13 +347,13 @@ struct HTTPAuthenticationInterceptorTests {
   }
 
   /// Stubs `url` to answer with `answers` in turn, one per request: each handler registers the next,
-  /// because `MockURLProtocol` removes a handler once it has answered. Records the Authorization values.
-  private func stub(_ url: URL, answers: [(Int, String)], received: FieldRecorder) async throws {
+  /// because `MockURLProtocol` removes a handler once it has answered. Records the values of `field`.
+  private func stub(_ url: URL, answers: [(Int, String)], received: FieldRecorder, field: String = "Authorization") async throws {
     guard let (status, body) = answers.first else { return }
     let remaining = Array(answers.dropFirst())
     try await MockURLProtocol.setRequestHandler({ request in
-      received.record(request.value(forHTTPHeaderField: "Authorization"))
-      try await stub(url, answers: remaining, received: received)
+      received.record(request.value(forHTTPHeaderField: field))
+      try await stub(url, answers: remaining, received: received, field: field)
       return (Data(body.utf8), HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!)
     }, forIdentifier: url)
   }
@@ -372,5 +372,22 @@ struct HTTPAuthenticationInterceptorTests {
     #expect(try await client.object(for: request) == Item(id: 7))
     #expect(received.values == ["Bearer old", "Bearer new"])
     #expect(await credentials.refreshCalls == 1)
+  }
+
+  @Test("A retry after a 503 carries a new DPoP proof")
+  func retryMakesNewProof() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [MockURLProtocol.self]
+    let credentials = DPoPCredentials()
+    let client = Client(session: URLSession(configuration: configuration), interceptors: [interceptor(credentials)])
+
+    let request = ItemRequest(path: "/items/\(UUID().uuidString)")
+    let received = FieldRecorder()
+    try await stub(request.url, answers: [(503, ""), (200, "{}")], received: received, field: "DPoP")
+
+    let response = try await client.performRequest(request, retryPolicy: RetryPolicy(maxRetries: 1, initialDelay: 0.001))
+    #expect(response.status == .ok)
+    #expect(received.values.map { $0?.prefix(7) } == ["proof-1", "proof-2"])
+    #expect(await credentials.tokenRefreshes == 0)
   }
 }

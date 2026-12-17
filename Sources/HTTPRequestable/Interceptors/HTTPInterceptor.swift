@@ -15,6 +15,11 @@ import FoundationNetworking
 /// Interceptors run after request modifiers, in the order they are listed. The first interceptor is the
 /// outermost: it sees the request first and the response last.
 ///
+/// With a ``RetryPolicy``, the whole chain runs again for every attempt, while request modifiers run once.
+/// Add values that must be fresh each time, such as a signature, in an interceptor, and values that must
+/// stay the same across attempts, such as an idempotency key, in an ``HTTPRequestModifier``. An error an
+/// interceptor throws, or a response it returns, is retried like one from the network.
+///
 /// The request an interceptor chain forwards is checked before it is sent:
 /// - If its origin (scheme and authority) differs from the request that entered the chain, sensitive
 ///   header values carried over from that request, such as an `Authorization` header a modifier added,
@@ -50,10 +55,11 @@ public protocol HTTPInterceptor: Sendable {
   /**
    Intercepts an outgoing HTTP request, allowing modification, observation, or short-circuiting of the request before it continues through the interceptor chain.
 
-   Use this method to inspect or alter the outgoing request (including headers or body if represented within `HTTPRequest`), provide a custom response, or perform asynchronous work before delegating to the next interceptor.
+   Use this method to inspect or alter the outgoing request (such as its headers), provide a custom response, or perform asynchronous work before delegating to the next interceptor.
 
    - Parameters:
      - request: The `HTTPRequest` representing the outbound HTTP request to be sent.
+     - body: The body that will be sent with the request, for example to sign it. It is read-only: `next` always sends this body. A file upload's body is `.file`.
      - next: A closure for invoking the next interceptor or performing the actual network operation. Call this with (potentially modified) arguments to continue the chain.
      - delegate: An optional `URLSessionTaskDelegate` that allows customization of the request and response behavior. If not provided, a default delegate will be used.
    - Returns: An `HTTPClientResponse` representing the network response or an interceptor-provided response.
@@ -61,13 +67,6 @@ public protocol HTTPInterceptor: Sendable {
 
    - Note: If you wish to continue the request with modified values, call `next` using the new values. If you wish to terminate the chain early, do not call `next` and instead return or throw your own response or error.
    */
-  func intercept(_ request: HTTPRequest, next: @escaping NextHandler, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse
-}
-
-/// Default implementation
-public extension HTTPInterceptor {
-  @inlinable
-  func intercept(_ request: HTTPRequest, next: @escaping NextHandler, delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
-    try await next(request, delegate)
-  }
+  func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping NextHandler,
+                 delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse
 }
