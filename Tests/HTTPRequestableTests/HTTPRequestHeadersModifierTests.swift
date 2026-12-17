@@ -28,18 +28,6 @@ struct HTTPRequestHeadersModifierTests {
     #expect(httpRequest.headerFields[.userAgent] == HTTPField.defaultUserAgent.value)
   }
 
-  @Test("Default header modifier applies to URLRequest")
-  func defaultURLHeaderModifier() async throws {
-    let defaultModifier = HTTPRequestHeadersModifier.defaultHeaderModifier
-    let environment: HTTPEnvironment = .init(authority: "hacker-news.firebaseio.com", path: "/v0")
-    let requestable = try StoryListRequest(environment, storyType: "topstories")
-    var urlRequest = try requestable.urlRequest
-    urlRequest = try await urlRequest.modify([defaultModifier], for: nil)
-    #expect(urlRequest.value(forHTTPField: .acceptEncoding) == HTTPField.defaultAcceptEncoding.value)
-    #expect(urlRequest.value(forHTTPField: .acceptLanguage) == HTTPField.defaultAcceptLanguage.value)
-    #expect(urlRequest.value(forHTTPField: .userAgent) == HTTPField.defaultUserAgent.value)
-  }
-
   // MARK: - Initialization Tests
 
   @Test("Initialize with HTTPFields")
@@ -201,70 +189,6 @@ struct HTTPRequestHeadersModifierTests {
     #expect(httpRequest.headerFields.count == originalFieldsCount)
   }
 
-  // MARK: - URLRequest Modification Tests
-
-  @Test("Modify URLRequest without replacing existing headers")
-  func modifyURLRequestWithoutReplace() async throws {
-    let environment: HTTPEnvironment = .init(authority: "example.com", path: "/")
-    let requestable = try StoryListRequest(environment, storyType: "topstories")
-    var urlRequest = try requestable.urlRequest
-
-    // Add a custom User-Agent
-    urlRequest.setValue("CustomAgent/1.0", forHTTPField: .userAgent)
-
-    // Apply modifier with replaceExisting = false
-    let modifier = HTTPRequestHeadersModifier(headers: [
-      "User-Agent": "ModifierAgent/1.0",
-      "Accept-Language": "en-US"
-    ], replaceExisting: false)
-
-    try await modifier.modify(&urlRequest, for: nil)
-
-    // User-Agent should NOT be replaced
-    #expect(urlRequest.value(forHTTPField: .userAgent) == "CustomAgent/1.0")
-    // Accept-Language should be added
-    #expect(urlRequest.value(forHTTPField: .acceptLanguage) == "en-US")
-  }
-
-  @Test("Modify URLRequest with replacing existing headers")
-  func modifyURLRequestWithReplace() async throws {
-    let environment: HTTPEnvironment = .init(authority: "example.com", path: "/")
-    let requestable = try StoryListRequest(environment, storyType: "topstories")
-    var urlRequest = try requestable.urlRequest
-
-    // Add a custom User-Agent
-    urlRequest.setValue("CustomAgent/1.0", forHTTPField: .userAgent)
-
-    // Apply modifier with replaceExisting = true
-    let modifier = HTTPRequestHeadersModifier(headers: [
-      "User-Agent": "ModifierAgent/1.0",
-      "Accept-Language": "en-US"
-    ], replaceExisting: true)
-
-    try await modifier.modify(&urlRequest, for: nil)
-
-    // User-Agent SHOULD be replaced
-    #expect(urlRequest.value(forHTTPField: .userAgent) == "ModifierAgent/1.0")
-    // Accept-Language should be added
-    #expect(urlRequest.value(forHTTPField: .acceptLanguage) == "en-US")
-  }
-
-  @Test("Modify URLRequest with empty headers")
-  func modifyURLRequestWithEmptyHeaders() async throws {
-    let environment: HTTPEnvironment = .init(authority: "example.com", path: "/")
-    let requestable = try StoryListRequest(environment, storyType: "topstories")
-    var urlRequest = try requestable.urlRequest
-
-    let originalHeaders = urlRequest.allHTTPHeaderFields
-
-    // Apply modifier with no headers
-    let modifier = HTTPRequestHeadersModifier(headers: [:])
-    try await modifier.modify(&urlRequest, for: nil)
-
-    // No headers should be added
-    #expect(urlRequest.allHTTPHeaderFields == originalHeaders)
-  }
-
   // MARK: - Multiple Header Tests
 
   @Test("Modify request with multiple headers")
@@ -318,23 +242,30 @@ struct HTTPRequestHeadersModifierTests {
     #expect(httpRequest.headerFields[.userAgent] == "TestAgent/1.0")
   }
 
-  @Test("Modifier with same header added multiple times")
-  func modifierWithDuplicateHeaders() async throws {
-    let fields = [
-      HTTPField(name: .userAgent, value: "TestAgent/1.0"),
-      HTTPField(name: .userAgent, value: "TestAgent/2.0") // Duplicate
-    ]
+  @Test("A name that appears more than once is sent with every value", arguments: [false, true])
+  func repeatedNames(replaceExisting: Bool) async throws {
+    let modifier = HTTPRequestHeadersModifier(fields: [
+      HTTPField(name: .accept, value: "application/json"),
+      HTTPField(name: .accept, value: "text/plain")
+    ], replaceExisting: replaceExisting)
+    var request = HTTPRequest(method: .get, scheme: "https", authority: "example.com", path: "/")
+    try await modifier.modify(&request, for: nil)
+    #expect(request.headerFields[fields: .accept].map(\.value) == ["application/json", "text/plain"])
 
-    let modifier = HTTPRequestHeadersModifier(fields: fields)
-
-    let environment: HTTPEnvironment = .init(authority: "example.com", path: "/")
-    let requestable = try StoryListRequest(environment, storyType: "topstories")
-    var httpRequest = try requestable.httpRequest
-
-    try await modifier.modify(&httpRequest, for: nil)
-
-    // The behavior depends on HTTPFields implementation
-    // Typically, the last value wins or they're concatenated
-    #expect(httpRequest.headerFields[.userAgent] != nil)
+    request.headerFields[fields: .accept] = [HTTPField(name: .accept, value: "image/png")]
+    try await modifier.modify(&request, for: nil)
+    #expect(request.headerFields[fields: .accept].map(\.value) ==
+      (replaceExisting ? ["application/json", "text/plain"] : ["image/png"]))
   }
+
+  // Exit tests need to start a process, which only these platforms allow.
+  #if os(macOS) || os(Linux)
+  @Test("A dictionary literal with an invalid name stops the process")
+  func invalidNameInLiteral() async {
+    await #expect(processExitsWith: .failure) {
+      let modifier: HTTPRequestHeadersModifier = ["Not Valid": "value"]
+      _ = modifier
+    }
+  }
+  #endif
 }

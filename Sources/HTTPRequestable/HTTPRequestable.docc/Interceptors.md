@@ -7,6 +7,13 @@ header fields; `defaultHeaderModifier` adds `Accept-Encoding`, `Accept-Language`
 Restrict credentials to the hosts that need them with `allowedHosts`, as in the
 [quick start](https://github.com/wmalloc/HTTPRequestable#quick-start). For anything else, conform to ``HTTPRequestModifier``.
 
+Modifiers run once for each request, however often it is retried, so add values that must stay the same
+across attempts, such as an idempotency key, here. `allowedHosts` is checked against the host the request
+has when the modifier runs, after any change an earlier modifier made.
+
+If a modifier sends the request to a different origin, credential headers the request already carried are
+removed, so change the host before adding credentials for it. Moving an `https` request to `http` fails.
+
 ## Interceptors
 
 Interceptors wrap each request and its response. They run after the request modifiers, in the order they
@@ -19,7 +26,7 @@ extension HTTPField.Name {
 }
 
 struct RequestIDInterceptor: HTTPInterceptor {
-  func intercept(_ request: HTTPRequest, next: @escaping HTTPInterceptor.NextHandler,
+  func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping HTTPInterceptor.NextHandler,
                  delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
     var request = request
     request.headerFields[.xRequestID] = UUID().uuidString
@@ -30,6 +37,11 @@ struct RequestIDInterceptor: HTTPInterceptor {
 
 - If an interceptor sends the request to a different origin, credential headers the request already
   carried, such as `Authorization`, are removed, and moving an `https` request to `http` fails.
+- With a `retryPolicy`, every attempt goes through all the interceptors again, so a signature or DPoP proof
+  is made fresh each time, and a logging interceptor logs every attempt. Errors an interceptor throws and
+  responses it returns can be retried too.
+- `body` is the body that will be sent, for example to sign it. It is read-only, and `.file` for a file
+  upload.
 - Interceptors do not run for `bytes(for:)`, which streams the response; request modifiers do.
 
 ### Refreshing credentials
@@ -56,7 +68,7 @@ let interceptors: [any HTTPInterceptor] = [
 ```
 
 Return several fields when your server needs them, such as a `Cookie` alongside `Authorization`. Each field
-replaces any field of the same name on the request. `headerFields(for:)` is called before every attempt,
+replaces any field of the same name on the request. `headerFields(for:)` is called before every attempt, retries included,
 so a per-request value is made fresh each time. A DPoP proof (RFC 9449), for example, covers the request's
 method and URL, and `refresh(after:)` can store the nonce from a `use_dpop_nonce` challenge instead of
 fetching a new token:
@@ -108,7 +120,7 @@ modifier added:
 
 ```swift
 struct LoggingInterceptor: HTTPInterceptor {
-  func intercept(_ request: HTTPRequest, next: @escaping HTTPInterceptor.NextHandler,
+  func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping HTTPInterceptor.NextHandler,
                  delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
     print("→ \(request.redactedDescription)\n\(request.headerFields.redactedDescription())")
     let response = try await next(request, delegate)

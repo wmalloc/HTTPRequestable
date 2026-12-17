@@ -102,7 +102,8 @@ public final class HTTPRequestHeadersModifier: HTTPRequestModifier, Sendable {
   /// When `replaceExisting` is `true`, every field in `headerFields`
   /// overwrites whatever value is already on the request.  When
   /// `false`, a field is only written when no value exists for that
-  /// name, leaving caller‑supplied values untouched.
+  /// name, leaving caller‑supplied values untouched.  A name that
+  /// appears more than once in `headerFields` is sent with every value.
   ///
   /// - Parameters:
   ///   - request: The `HTTPRequest` to modify.  It is mutated in‑place.
@@ -110,30 +111,8 @@ public final class HTTPRequestHeadersModifier: HTTPRequestModifier, Sendable {
   ///     consulted by this modifier, but the signature matches the protocol.
   /// - Throws: Rethrows errors from asynchronous operations if any.
   public func modify(_ request: inout HTTPRequest, for session: URLSession?) async throws {
-    for field in headerFields {
-      if replaceExisting || request.headerFields[field.name] == nil {
-        request.headerFields[field.name] = field.value
-      }
-    }
-  }
-
-  /// Applies the stored headers to a mutable `URLRequest` instance.
-  ///
-  /// The logic mirrors that of the `HTTPRequest` overload: when
-  /// `replaceExisting` is `true` any existing value is overwritten;
-  /// otherwise only missing fields are filled in.  The method mutates
-  /// the provided `URLRequest` in‑place.
-  ///
-  /// - Parameters:
-  ///   - request: The `URLRequest` to modify.  It is mutated in‑place.
-  ///   - session: The `URLSession` used for the request.  This modifier
-  ///     does not use it, but the signature must conform to the protocol.
-  /// - Throws: Rethrows errors from asynchronous operations if any.
-  public func modify(_ request: inout URLRequest, for session: URLSession?) async throws {
-    for field in headerFields {
-      if replaceExisting || request.value(forHTTPField: field.name) == nil {
-        request.setValue(field.value, forHTTPField: field.name)
-      }
+    for name in Set(headerFields.map(\.name)) where replaceExisting || request.headerFields[name] == nil {
+      request.headerFields[fields: name] = headerFields[fields: name]
     }
   }
 }
@@ -153,14 +132,17 @@ extension HTTPRequestHeadersModifier: ExpressibleByArrayLiteral {
 extension HTTPRequestHeadersModifier: ExpressibleByDictionaryLiteral {
   /// Creates a modifier from a dictionary literal of header names and values.
   ///
-  /// Keys are validated as header field names. Invalid keys are ignored.
   /// The `replaceExisting` flag is set to `true` by default.
   ///
   /// - Parameter elements: A variadic list of `(String, String)` pairs.
+  /// - Precondition: Every key is a valid header field name. A literal is written in code, so an invalid
+  ///   name is a programming error. Use `init(headers:)` for names only known at runtime.
   public convenience init(dictionaryLiteral elements: (String, String)...) {
-    let fields: [HTTPField] = elements.compactMap { item in
-      guard let name = HTTPField.Name(item.0) else { return nil }
-      return .init(name: name, value: item.1)
+    let fields = elements.map { item in
+      guard let name = HTTPField.Name(item.0) else {
+        preconditionFailure("\"\(item.0)\" is not a valid header field name")
+      }
+      return HTTPField(name: name, value: item.1)
     }
     self.init(fields: fields, replaceExisting: true)
   }

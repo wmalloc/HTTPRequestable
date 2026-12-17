@@ -116,7 +116,7 @@ enum ReadmeExamples {
   // MARK: Interceptors
 
   struct RequestIDInterceptor: HTTPInterceptor {
-    func intercept(_ request: HTTPRequest, next: @escaping HTTPInterceptor.NextHandler,
+    func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping HTTPInterceptor.NextHandler,
                    delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
       var request = request
       request.headerFields[.xRequestID] = UUID().uuidString
@@ -125,7 +125,7 @@ enum ReadmeExamples {
   }
 
   struct LoggingInterceptor: HTTPInterceptor {
-    func intercept(_ request: HTTPRequest, next: @escaping HTTPInterceptor.NextHandler,
+    func intercept(_ request: HTTPRequest, body: HTTPClientResponse.Body, next: @escaping HTTPInterceptor.NextHandler,
                    delegate: (any URLSessionTaskDelegate)?) async throws -> HTTPClientResponse {
       print("→ \(request.redactedDescription)\n\(request.headerFields.redactedDescription())")
       let response = try await next(request, delegate)
@@ -307,8 +307,8 @@ struct ReadmeExamplesTests {
 
     let policy = HTTPPinningPolicy([
       "api.example.com": [
-        "LxpGyHQz+lJx1MwgSvOeNq/n1gW/kPEqMibyLAvUOiM=",  // current key
-        "uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="   // backup key
+        "LxpGyHQz+lJx1MwgSvOeNq/n1gW/kPEqMibyLAvUOiM=", // current key
+        "uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw=" // backup key
       ]
     ], includingSubdomainsOf: [
       "cdn.example.net": ["sha256/uZGT1Bd4NO7pMnuqcMFUcoJsfm3K9XqKNzR+O1qHDtw="]

@@ -24,6 +24,7 @@ extension URLSession {
   ///
   /// - Parameters:
   ///   - request: The `HTTPRequest` to send through the interceptor chain.
+  ///   - body: The body that will be sent with the request, for the interceptors to read.
   ///   - send: The terminal closure that performs the network operation with the (potentially modified) request.
   ///   - interceptors: The interceptors to run, outermost first. Defaults to none.
   ///   - delegate: An optional `URLSessionTaskDelegate` that allows customization of the request and response behavior. If not provided, a default delegate will be used.
@@ -33,7 +34,7 @@ extension URLSession {
   /// - Throws: Any error thrown by an interceptor or during the final network operation, or
   ///   `URLError(.appTransportSecurityRequiresSecureConnection)` when an interceptor moves an `https`
   ///   request to another scheme. Errors propagate up through the interceptor chain.
-  func performRequest(_ request: HTTPRequest, next send: @escaping HTTPInterceptor.NextHandler,
+  func performRequest(_ request: HTTPRequest, body: HTTPClientResponse.Body, next send: @escaping HTTPInterceptor.NextHandler,
                       interceptors: some Sequence<any HTTPInterceptor> = [],
                       delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
     let policy = Self.redirectPolicy(of: delegate)
@@ -44,7 +45,7 @@ extension URLSession {
     for interceptor in interceptors.reversed() {
       let _next = next
       next = {
-        try await interceptor.intercept($0, next: _next, delegate: $1)
+        try await interceptor.intercept($0, body: body, next: _next, delegate: $1)
       }
     }
     return try await next(request, delegate)
@@ -54,34 +55,12 @@ extension URLSession {
 extension URLSession: HTTPTransportable {
   public func performRequest(_ request: HTTPRequest, httpBody body: Data? = nil, retryPolicy: RetryPolicy? = nil,
                              delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
-    var attempt = 0
-    var generator = SystemRandomNumberGenerator()
     let taskDelegate = Self.secureTaskDelegate(delegate)
     let maxResponseSize = Self.maxResponseSize(of: taskDelegate)
-    let retryPolicy = retryPolicy.flatMap { $0.allowsRetry(for: request.method) ? $0 : nil }
-
-    while true {
-      let clientResponse: HTTPClientResponse
-      do {
-        let (data, response) = try await load(request, httpBody: body, maxResponseSize: maxResponseSize, delegate: taskDelegate)
-        clientResponse = HTTPClientResponse(request: request, requestBody: body.map(HTTPClientResponse.Body.data) ?? .empty,
-                                            response: response, responseData: data)
-      } catch {
-        guard let retryPolicy, retryPolicy.shouldRetry(error: error, attempt: attempt) else {
-          throw error
-        }
-        try await Task.sleep(for: .seconds(retryPolicy.retryDelay(for: attempt, using: &generator)))
-        attempt += 1
-        continue
-      }
-
-      // A retryable status such as 503 is retried; once the retries are used up, the last response is
-      // returned as it is, for the caller to validate.
-      guard let retryPolicy, let delay = retryPolicy.retryDelay(after: clientResponse.response, attempt: attempt, now: Date(), using: &generator) else {
-        return clientResponse
-      }
-      try await Task.sleep(for: .seconds(delay))
-      attempt += 1
+    return try await RetryPolicy.perform(with: retryPolicy, canRetry: { retryPolicy?.allowsRetry(for: request.method) == true }) {
+      let (data, response) = try await load(request, httpBody: body, maxResponseSize: maxResponseSize, delegate: taskDelegate)
+      return HTTPClientResponse(request: request, requestBody: body.map(HTTPClientResponse.Body.data) ?? .empty,
+                                response: response, responseData: data)
     }
   }
 

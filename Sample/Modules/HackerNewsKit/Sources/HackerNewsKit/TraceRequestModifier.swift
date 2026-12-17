@@ -38,9 +38,4 @@ extension TraceRequestModifier: HTTPRequestModifier {
     let traceID = generator()
     request.headerFields[headerField] = traceID
   }
-
-  func modify(_ request: inout URLRequest, for session: URLSession?) async throws {
-    let traceID = generator()
-    request.addValue(traceID, forHTTPField: headerField)
-  }
 }

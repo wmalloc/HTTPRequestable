@@ -17,6 +17,7 @@ final class RetryingClient: HTTPTransferable, Sendable {
   `retriesNonIdempotentRequests`.
 - The delay doubles from `initialDelay` up to `maxDelay`, with jitter so clients do not retry in step.
   A `Retry-After` header can lengthen it; one longer than `maxDelay` ends the retries.
+- Every attempt runs the client's `interceptors` again, but not its `requestModifiers`. See <doc:Interceptors>.
 - When the retries are used up, the last response is returned and `object(for:)` throws for its status.
 
 The default is no retries. `RetryPolicy.default` is 3 retries starting at 1 second.
