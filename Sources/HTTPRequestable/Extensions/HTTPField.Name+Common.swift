@@ -29,7 +29,7 @@ public extension HTTPField.Name {
   }
 
   /// A predefined `HTTPField.Name` representing the `Idempotency-Key` header field, which lets a server
-  /// recognize a repeated request. See ``HTTPIdempotencyKeyModifier``.
+  /// recognize a repeated request. See ``HTTPRequestConfigurable/idempotencyKey``.
   static var idempotencyKey: HTTPField.Name {
     #HTTPFieldName("Idempotency-Key")
   }

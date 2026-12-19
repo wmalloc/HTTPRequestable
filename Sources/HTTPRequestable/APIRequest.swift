@@ -46,6 +46,7 @@ public struct APIRequest<ResultType>: HTTPRequestConfigurable {
   public var queryItems: [URLQueryItem]
   public var headerFields: HTTPFields
   public let httpBody: Data?
+  public let idempotencyKey: String?
   public let responseDataTransformer: Transformer<Data, ResultType>
 
   /// Creates a generic request with a caller-supplied response transformer.
@@ -57,16 +58,18 @@ public struct APIRequest<ResultType>: HTTPRequestConfigurable {
   ///   - queryItems: Additional query items merged with `environment.queryItems`.
   ///   - headerFields: Headers applied to the resulting request.
   ///   - httpBody: Body data attached to the resulting `URLRequest`.
+  ///   - idempotencyKey: The `Idempotency-Key` to send, or `nil` for none. Defaults to `nil`.
   ///   - responseDataTransformer: Closure that converts response `Data` into `ResultType`.
   public init(_ environment: HTTPEnvironment, method: HTTPMethod = .get, path: String = "",
               queryItems: [URLQueryItem] = [], headerFields: HTTPFields = [:], httpBody: Data? = nil,
-              responseDataTransformer: @escaping Transformer<Data, ResultType>) {
+              idempotencyKey: String? = nil, responseDataTransformer: @escaping Transformer<Data, ResultType>) {
     self.environment = environment
     self.method = method
     self.path = path
     self.queryItems = queryItems
     self.headerFields = headerFields
     self.httpBody = httpBody
+    self.idempotencyKey = idempotencyKey
     self.responseDataTransformer = responseDataTransformer
   }
 }
@@ -81,11 +84,13 @@ public extension APIRequest where ResultType == Data {
   ///   - queryItems: Additional query items merged with `environment.queryItems`.
   ///   - headerFields: Headers applied to the resulting request.
   ///   - httpBody: Body data attached to the resulting `URLRequest`.
+  ///   - idempotencyKey: The `Idempotency-Key` to send, or `nil` for none. Defaults to `nil`.
   init(_ environment: HTTPEnvironment, method: HTTPMethod = .get, path: String = "",
-       queryItems: [URLQueryItem] = [], headerFields: HTTPFields = [:], httpBody: Data? = nil) {
+       queryItems: [URLQueryItem] = [], headerFields: HTTPFields = [:], httpBody: Data? = nil,
+       idempotencyKey: String? = nil) {
     self.init(environment, method: method, path: path,
               queryItems: queryItems, headerFields: headerFields, httpBody: httpBody,
-              responseDataTransformer: { $0 })
+              idempotencyKey: idempotencyKey, responseDataTransformer: { $0 })
   }
 }
 
@@ -101,10 +106,12 @@ public extension APIRequest where ResultType: Decodable & SendableMetatype {
   ///   - queryItems: Additional query items merged with `environment.queryItems`.
   ///   - headerFields: Headers applied to the resulting request.
   ///   - httpBody: Body data attached to the resulting `URLRequest`.
+  ///   - idempotencyKey: The `Idempotency-Key` to send, or `nil` for none. Defaults to `nil`.
   init(_ environment: HTTPEnvironment, method: HTTPMethod = .get, path: String = "",
-       queryItems: [URLQueryItem] = [], headerFields: HTTPFields = [:], httpBody: Data? = nil) {
+       queryItems: [URLQueryItem] = [], headerFields: HTTPFields = [:], httpBody: Data? = nil,
+       idempotencyKey: String? = nil) {
     self.init(environment, method: method, path: path,
               queryItems: queryItems, headerFields: headerFields, httpBody: httpBody,
-              responseDataTransformer: { try JSONDecoder().decode(ResultType.self, from: $0) })
+              idempotencyKey: idempotencyKey, responseDataTransformer: { try JSONDecoder().decode(ResultType.self, from: $0) })
   }
 }

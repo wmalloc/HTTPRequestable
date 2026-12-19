@@ -71,6 +71,20 @@ public protocol HTTPRequestConfigurable: URLConvertible, URLRequestConvertible, 
   /// Body data for the request, optional
   var httpBody: Data? { get }
 
+  /// The `Idempotency-Key` to send with the request, or `nil`, the default, to send none.
+  ///
+  /// A server that supports the field uses the key to recognize a repeated request and not run it twice.
+  /// Set ``RetryPolicy/retriesRequestsWithIdempotencyKey`` to retry requests such as `POST` that have one;
+  /// every retry sends the same key. A key here replaces one in ``headerFields``.
+  ///
+  /// Store the key rather than computing it, so sending the same request value again counts as the same
+  /// operation. A computed property that makes a new key is a new operation each time the request is sent.
+  ///
+  /// ```swift
+  /// let idempotencyKey: String? = UUID().uuidString
+  /// ```
+  var idempotencyKey: String? { get }
+
   /// Synchronous transformer to convert raw response data to ResultType.
   ///
   /// This property provides a closure that transforms the HTTP response data
@@ -167,6 +181,11 @@ public extension HTTPRequestConfigurable {
     nil
   }
 
+  /// `nil`: no `Idempotency-Key` is added.
+  var idempotencyKey: String? {
+    nil
+  }
+
   var pathComponents: [String] {
     path.split(separator: "/").map(String.init)
   }
@@ -212,10 +231,16 @@ public extension HTTPRequestConfigurable {
 
   /// HTTPRequestConvertible
   ///
+  /// Has the ``headerFields``, and ``idempotencyKey`` as its `Idempotency-Key` when that is not `nil`.
+  ///
   /// - Throws: `HTTPError.invalidURL` when ``url`` throws.
   var httpRequest: HTTPRequest {
     get throws {
-      try HTTPRequest(method: method, url: url, headerFields: headerFields)
+      var fields = headerFields
+      if let idempotencyKey {
+        fields[.idempotencyKey] = idempotencyKey
+      }
+      return try HTTPRequest(method: method, url: url, headerFields: fields)
     }
   }
 

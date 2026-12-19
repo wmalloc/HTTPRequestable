@@ -12,6 +12,7 @@ A request conforms to ``HTTPRequestConfigurable``. It declares its `ResultType` 
 | `queryItems: [URLQueryItem]` | Added by `@Endpoint` | Query items, appended to any query in the environment |
 | `headerFields: HTTPFields` | Added by `@Endpoint` | Header fields for this request |
 | `httpBody: Data?` | `nil` | The request body |
+| `idempotencyKey: String?` | `nil` | The `Idempotency-Key` to send; see <doc:Retries> |
 | `responseDataTransformer` | For `Void`, `Data`, `String` and `Decodable` | Turns the response body into `ResultType` |
 | `validateResponse(_:)` | Accepts `2xx` only | Checks the response before it is decoded |
 

@@ -61,9 +61,9 @@ public struct RetryPolicy: Sendable {
   /// - Important: Set this only for servers that support the field. One that ignores it can repeat the
   ///   side effect.
   ///
-  /// The key must be the same for every attempt, so add it in the request or in an ``HTTPRequestModifier``
-  /// such as ``HTTPIdempotencyKeyModifier``. When an ``HTTPInterceptor`` adds, changes or removes the key,
-  /// the request is not retried.
+  /// The key must be the same for every attempt, so set the request's
+  /// ``HTTPRequestConfigurable/idempotencyKey`` or add it in an ``HTTPRequestModifier``. When an
+  /// ``HTTPInterceptor`` adds, changes or removes the key, the request is not retried.
   public let retriesRequestsWithIdempotencyKey: Bool
 
   /// The longest single delay, in seconds, whatever ``maxDelay`` is. `Task.sleep` cannot represent much

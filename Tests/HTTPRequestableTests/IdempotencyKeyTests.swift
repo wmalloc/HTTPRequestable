@@ -33,13 +33,32 @@ private final class KeyInterceptor: HTTPInterceptor {
 
 private struct Client: HTTPTransferable {
   let session: URLSession
-  var requestModifiers: [any HTTPRequestModifier] = [HTTPIdempotencyKeyModifier()]
+  var requestModifiers: [any HTTPRequestModifier] = []
   var interceptors: [any HTTPInterceptor] = []
   var retryPolicy: RetryPolicy? = .keyed
 }
 
 private extension RetryPolicy {
   static let keyed = RetryPolicy(maxRetries: 2, initialDelay: 0.001, maxDelay: 0.01, retriesRequestsWithIdempotencyKey: true)
+}
+
+/// Has no `idempotencyKey`, so it uses the default.
+private struct PlainRequest: HTTPRequestConfigurable {
+  typealias ResultType = Void
+  let environment = HTTPEnvironment(authority: "api.example.com")
+  let method: HTTPMethod = .post
+  var queryItems: [URLQueryItem] = []
+  var headerFields: HTTPFields = [:]
+}
+
+private struct KeyedRequest: HTTPRequestConfigurable {
+  typealias ResultType = Void
+  let environment = HTTPEnvironment(authority: "api.example.com")
+  let method: HTTPMethod = .post
+  let path = "/pay/\(UUID().uuidString)"
+  var queryItems: [URLQueryItem] = []
+  var headerFields: HTTPFields = [:]
+  let idempotencyKey: String? = UUID().uuidString
 }
 
 struct IdempotencyKeyTests {
@@ -77,34 +96,36 @@ struct IdempotencyKeyTests {
     }, forIdentifier: url)
   }
 
-  // MARK: Modifier
+  // MARK: Request
 
-  @Test("A key is added to POST and PATCH only", arguments: [
-    (HTTPRequest.Method.post, true), (.patch, true), (.get, false), (.put, false), (.delete, false)
-  ])
-  func addsKey(method: HTTPRequest.Method, isAdded: Bool) async throws {
-    let modified = try await request(method).modify([HTTPIdempotencyKeyModifier()], for: nil)
-    #expect((modified.headerFields[.idempotencyKey].flatMap(UUID.init(uuidString:)) != nil) == isAdded)
+  @Test("A request sends no key by default, and keeps one in its header fields")
+  func defaultKey() throws {
+    var request = PlainRequest()
+    #expect(request.idempotencyKey == nil)
+    #expect(try request.httpRequest.headerFields[.idempotencyKey] == nil)
+    request.headerFields[.idempotencyKey] = "order-1"
+    #expect(try request.httpRequest.headerFields[.idempotencyKey] == "order-1")
   }
 
-  @Test("A key the request already has is kept")
-  func keepsKey() async throws {
-    let modified = try await request(key: "order-1").modify([HTTPIdempotencyKeyModifier()], for: nil)
-    #expect(modified.headerFields[.idempotencyKey] == "order-1")
+  @Test("A request's key is sent, once, instead of one in its header fields")
+  func requestKey() throws {
+    var request = KeyedRequest()
+    request.headerFields[.idempotencyKey] = "order-1"
+    let key = try #require(request.idempotencyKey)
+    #expect(try request.httpRequest.headerFields[values: .idempotencyKey] == [key])
+    #expect(try request.urlRequest.value(forHTTPHeaderField: "Idempotency-Key") == key)
   }
 
-  @Test("Each request gets its own key")
-  func uniqueKeys() async throws {
-    let modifier = HTTPIdempotencyKeyModifier()
-    let first = try await request().modify([modifier], for: nil)
-    let second = try await request().modify([modifier], for: nil)
-    #expect(first.headerFields[.idempotencyKey] != second.headerFields[.idempotencyKey])
-  }
-
-  @Test("No key is added for a host that is not allowed")
-  func allowedHosts() async throws {
-    let modified = try await request().modify([HTTPIdempotencyKeyModifier(allowedHosts: ["other.example.com"])], for: nil)
-    #expect(modified.headerFields[.idempotencyKey] == nil)
+  @Test("APIRequest sends the key it is given")
+  func apiRequestKey() throws {
+    let environment = HTTPEnvironment(authority: "api.example.com")
+    let data = APIRequest<Data>(environment, method: .post, idempotencyKey: "a")
+    let decoded = APIRequest<[Int]>(environment, method: .post, idempotencyKey: "b")
+    let custom = APIRequest<Int>(environment, method: .post, idempotencyKey: "c") { $0.count }
+    #expect(try data.httpRequest.headerFields[.idempotencyKey] == "a")
+    #expect(try decoded.httpRequest.headerFields[.idempotencyKey] == "b")
+    #expect(try custom.httpRequest.headerFields[.idempotencyKey] == "c")
+    #expect(try APIRequest<Data>(environment).httpRequest.headerFields[.idempotencyKey] == nil)
   }
 
   // MARK: Policy
@@ -122,16 +143,16 @@ struct IdempotencyKeyTests {
 
   // MARK: Retries
 
-  @Test("A client retries a POST with the same key")
+  @Test("A client retries a POST with the request's key, and reuses it when the request is sent again")
   func clientRetries() async throws {
-    let request = request()
-    try await stub(#require(request.url))
-    let response = try await Client(session: session).performRequest(request, httpBody: Data("x".utf8))
-    #expect(response.status == .ok)
-    let keys = await received.keys
-    #expect(keys.count == 3)
-    #expect(Set(keys).count == 1)
-    #expect(keys.first != .some(nil))
+    let request = KeyedRequest()
+    let client = Client(session: session)
+    for _ in 1 ... 2 {
+      try await stub(request.url)
+      let response = try await client.performRequest(request)
+      #expect(response.status == .ok)
+    }
+    #expect(await received.keys == Array(repeating: request.idempotencyKey, count: 6))
   }
 
   @Test("A session retries a POST with a key, and not one without", arguments: [("order-1", 3), (nil, 1)])
@@ -166,7 +187,7 @@ struct IdempotencyKeyTests {
   func interceptorAddsKey() async throws {
     let request = request()
     try await stub(#require(request.url))
-    let client = Client(session: session, requestModifiers: [], interceptors: [KeyInterceptor { "attempt-\($0)" }])
+    let client = Client(session: session, interceptors: [KeyInterceptor { "attempt-\($0)" }])
     let response = try await client.performRequest(request, httpBody: nil)
     #expect(response.status == .serviceUnavailable)
     #expect(await received.keys == ["attempt-1"])

@@ -59,7 +59,6 @@ the request. It can also pin server keys by host and limit response and download
 - <doc:Retries>
 - ``HTTPRequestModifier``
 - ``HTTPRequestHeadersModifier``
-- ``HTTPIdempotencyKeyModifier``
 - ``HTTPInterceptor``
 - ``HTTPAuthenticationInterceptor``
 - ``HTTPCredentialProvider``
