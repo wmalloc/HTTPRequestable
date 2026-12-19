@@ -27,25 +27,32 @@ The default is no retries. `RetryPolicy.default` is 3 retries starting at 1 seco
 ## Retrying POST with an idempotency key
 
 A `POST` whose response was lost may already have taken effect, so sending it again can, for example, charge
-a customer twice. If your server supports the `Idempotency-Key` header field, add a key to each request and
-retry only the requests that have one:
+a customer twice. If your server supports the `Idempotency-Key` header field, give the request an
+`idempotencyKey`, and have the client retry requests that have one:
 
 ```swift
+@Endpoint(.post, path: "/v1/payments")
+struct PaymentRequest: HTTPRequestConfigurable {
+  typealias ResultType = Payment
+  let environment: HTTPEnvironment
+  let httpBody: Data?
+  let idempotencyKey: String? = UUID().uuidString
+}
+
 final class PaymentsClient: HTTPTransferable, Sendable {
   let session = URLSession(configuration: .default)
-  let requestModifiers: [any HTTPRequestModifier] = [
-    HTTPIdempotencyKeyModifier(allowedHosts: ["api.example.com"])
-  ]
+  let requestModifiers: [any HTTPRequestModifier] = []
   let interceptors: [any HTTPInterceptor] = []
   let retryPolicy: RetryPolicy? = RetryPolicy(retriesRequestsWithIdempotencyKey: true)
 }
 ```
 
-- ``HTTPIdempotencyKeyModifier`` adds a UUID to `POST` and `PATCH` requests, and keeps a key the request
-  already has. Every retry sends the same key.
-- Each call to the client gets a new key. If the user can repeat an operation, such as by tapping "Pay"
-  again after an error, create the key yourself and set `HTTPField.Name.idempotencyKey` in the request's
-  `headerFields`, so both calls count as one.
+- `idempotencyKey` is `nil` by default, so only the requests that set it send a key. `APIRequest` takes it
+  as an argument.
+- Every retry sends the same key, and so does sending the same request value again. If the user can repeat
+  an operation, such as by tapping "Pay" again after an error, send the same request or create a new one
+  with the same key, so both count as one.
+- Store the key, as above. A computed `idempotencyKey` that makes a UUID gives each call a new key.
 - If an interceptor adds, changes or removes the key, the request is not retried.
 - Do not set `retriesRequestsWithIdempotencyKey` for a server that ignores the field: it can repeat the
   side effect.
