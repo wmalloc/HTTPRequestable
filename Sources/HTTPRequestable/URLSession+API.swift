@@ -57,7 +57,7 @@ extension URLSession: HTTPTransportable {
                              delegate: (any URLSessionTaskDelegate)? = nil) async throws -> HTTPClientResponse {
     let taskDelegate = Self.secureTaskDelegate(delegate)
     let maxResponseSize = Self.maxResponseSize(of: taskDelegate)
-    return try await RetryPolicy.perform(with: retryPolicy, canRetry: { retryPolicy?.allowsRetry(for: request.method) == true }) {
+    return try await RetryPolicy.perform(with: retryPolicy, canRetry: { retryPolicy?.allowsRetry(for: request) == true }) {
       let (data, response) = try await load(request, httpBody: body, maxResponseSize: maxResponseSize, delegate: taskDelegate)
       return HTTPClientResponse(request: request, requestBody: body.map(HTTPClientResponse.Body.data) ?? .empty,
                                 response: response, responseData: data)

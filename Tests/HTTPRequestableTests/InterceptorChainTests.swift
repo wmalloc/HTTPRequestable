@@ -83,10 +83,6 @@ private struct MethodInterceptor: HTTPInterceptor {
   }
 }
 
-private extension HTTPField.Name {
-  static let idempotencyKey = #HTTPFieldName("Idempotency-Key")
-}
-
 private struct Client: HTTPTransferable {
   var session = URLSession(configuration: .ephemeral)
   var requestModifiers: [any HTTPRequestModifier] = []

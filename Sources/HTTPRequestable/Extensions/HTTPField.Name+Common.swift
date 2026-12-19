@@ -28,6 +28,12 @@ public extension HTTPField.Name {
     #HTTPFieldName("DPoP")
   }
 
+  /// A predefined `HTTPField.Name` representing the `Idempotency-Key` header field, which lets a server
+  /// recognize a repeated request. See ``HTTPIdempotencyKeyModifier``.
+  static var idempotencyKey: HTTPField.Name {
+    #HTTPFieldName("Idempotency-Key")
+  }
+
   /// The fields that carry credentials: `Authorization`, `Proxy-Authorization`, `User-Authorization`,
   /// `Cookie`, `Set-Cookie`, `X-API-Key` and `DPoP`.
   ///
