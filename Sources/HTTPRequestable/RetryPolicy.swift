@@ -15,7 +15,8 @@ import FoundationNetworking
 /// A request is retried when it fails with a transient network error, such as a timeout or a lost
 /// connection, or when the response status is in ``retryableStatuses`` (by default `429 Too Many
 /// Requests` and `503 Service Unavailable`). Requests whose method is not idempotent, such as `POST`,
-/// are not retried unless ``retriesNonIdempotentRequests`` is `true`.
+/// are not retried unless ``retriesRequestsWithIdempotencyKey`` is `true` and they have an
+/// `Idempotency-Key`, or ``retriesNonIdempotentRequests`` is `true`.
 ///
 /// Before retry `n` (counting from `0`) the request waits `initialDelay * multiplier^n` seconds, but never
 /// less than ``initialDelay`` and never more than ``maxDelay``. With ``jitter``, the wait is a random time between half that delay and all of it, so
@@ -54,6 +55,17 @@ public struct RetryPolicy: Sendable {
   /// Unavailable`; pass an empty set to retry network errors only.
   public let retryableStatuses: Set<HTTPResponse.Status>
 
+  /// Whether requests whose method is not idempotent are retried when they have an `Idempotency-Key`
+  /// header field that is not empty. Defaults to `false`.
+  ///
+  /// - Important: Set this only for servers that support the field. One that ignores it can repeat the
+  ///   side effect.
+  ///
+  /// The key must be the same for every attempt, so add it in the request or in an ``HTTPRequestModifier``
+  /// such as ``HTTPIdempotencyKeyModifier``. When an ``HTTPInterceptor`` adds, changes or removes the key,
+  /// the request is not retried.
+  public let retriesRequestsWithIdempotencyKey: Bool
+
   /// The longest single delay, in seconds, whatever ``maxDelay`` is. `Task.sleep` cannot represent much
   /// longer durations and stops the process instead.
   public static let longestDelay: TimeInterval = 1000000000
@@ -70,11 +82,14 @@ public struct RetryPolicy: Sendable {
   ///   - retriesNonIdempotentRequests: Whether requests such as `POST` are retried.
   ///   - jitter: Whether backoff delays are randomized between half the computed delay and all of it.
   ///   - retryableStatuses: The response statuses that are retried.
+  ///   - retriesRequestsWithIdempotencyKey: Whether requests such as `POST` are retried when they have an
+  ///     `Idempotency-Key`.
   /// - Precondition: The values are in the ranges above. A policy is fixed configuration, so an invalid
   ///   value is a programming error.
   public init(maxRetries: Int = 3, initialDelay: TimeInterval = 1, multiplier: Double = 2,
               maxDelay: TimeInterval = 60, retriesNonIdempotentRequests: Bool = false, jitter: Bool = true,
-              retryableStatuses: Set<HTTPResponse.Status> = [.tooManyRequests, .serviceUnavailable]) {
+              retryableStatuses: Set<HTTPResponse.Status> = [.tooManyRequests, .serviceUnavailable],
+              retriesRequestsWithIdempotencyKey: Bool = false) {
     precondition(maxRetries >= 0, "RetryPolicy.maxRetries must be 0 or more")
     precondition(initialDelay.isFinite && initialDelay > 0, "RetryPolicy.initialDelay must be finite and more than 0")
     precondition(multiplier.isFinite && multiplier >= 0, "RetryPolicy.multiplier must be finite and 0 or more")
@@ -86,6 +101,7 @@ public struct RetryPolicy: Sendable {
     self.retriesNonIdempotentRequests = retriesNonIdempotentRequests
     self.jitter = jitter
     self.retryableStatuses = retryableStatuses
+    self.retriesRequestsWithIdempotencyKey = retriesRequestsWithIdempotencyKey
   }
 
   /// Whether a request that failed with `error` on retry `attempt` (counting from `0`) should be retried.
@@ -102,9 +118,32 @@ public struct RetryPolicy: Sendable {
     attempt < maxRetries && retryableStatuses.contains(status)
   }
 
-  /// Whether a request with `method` may be retried under this policy.
+  /// Whether a request with `method` may be retried under this policy, whatever its header fields are. Use
+  /// ``allowsRetry(for:)-(HTTPRequest)`` to take an `Idempotency-Key` into account.
   public func allowsRetry(for method: HTTPRequest.Method) -> Bool {
     retriesNonIdempotentRequests || Self.idempotentMethods.contains(method)
+  }
+
+  /// Whether `request` may be retried under this policy: its method allows it, or
+  /// ``retriesRequestsWithIdempotencyKey`` is `true` and it has an `Idempotency-Key` that is not empty.
+  ///
+  /// - Parameter request: The request to check.
+  /// - Returns: `true` when the request may be sent again.
+  public func allowsRetry(for request: HTTPRequest) -> Bool {
+    if allowsRetry(for: request.method) {
+      return true
+    }
+    guard retriesRequestsWithIdempotencyKey, let key = request.headerFields[.idempotencyKey] else { return false }
+    return !key.isEmpty
+  }
+
+  /// Whether a request may be retried after the interceptors turned `original` into `sent`.
+  ///
+  /// A request that is only safe to repeat because of its `Idempotency-Key` must be sent with the key
+  /// `original` has: a key an interceptor makes can differ for each attempt.
+  func allowsRetry(for sent: HTTPRequest, original: HTTPRequest) -> Bool {
+    allowsRetry(for: sent.method)
+      || (allowsRetry(for: sent) && sent.headerFields[.idempotencyKey] == original.headerFields[.idempotencyKey])
   }
 
   /// The backoff delay before retry `attempt`, without jitter: `initialDelay * multiplier^attempt`, but at

@@ -132,10 +132,11 @@ public extension HTTPTransferable {
     let session = session
     let retryPolicy = retryPolicy ?? self.retryPolicy
     let interceptors = await interceptors
-    // An interceptor can change the method, so a request that was sent as, say, `POST` ends the retries too.
-    let allowsRetry = Mutex(retryPolicy?.allowsRetry(for: modifiedRequest.method) == true)
+    // An interceptor can change the method or the idempotency key, so a request that was sent as, say, a
+    // `POST` without the original key ends the retries too.
+    let allowsRetry = Mutex(retryPolicy?.allowsRetry(for: modifiedRequest) == true)
     let next: HTTPInterceptor.NextHandler = { request, delegate in
-      if retryPolicy?.allowsRetry(for: request.method) != true {
+      if retryPolicy?.allowsRetry(for: request, original: modifiedRequest) != true {
         allowsRetry.withLock { $0 = false }
       }
       return try await session.performRequest(request, httpBody: body, delegate: delegate)

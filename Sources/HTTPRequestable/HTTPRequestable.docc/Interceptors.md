@@ -8,7 +8,7 @@ Restrict credentials to the hosts that need them with `allowedHosts`, as in the
 [quick start](https://github.com/wmalloc/HTTPRequestable#quick-start). For anything else, conform to ``HTTPRequestModifier``.
 
 Modifiers run once for each request, however often it is retried, so add values that must stay the same
-across attempts, such as an idempotency key, here. `allowedHosts` is checked against the host the request
+across attempts, such as an idempotency key (see <doc:Retries>), here. `allowedHosts` is checked against the host the request
 has when the modifier runs, after any change an earlier modifier made.
 
 If a modifier sends the request to a different origin, credential headers the request already carried are
